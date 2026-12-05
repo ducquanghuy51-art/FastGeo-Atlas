@@ -232,22 +232,22 @@
 | Lệnh trong `GeoCompute` | Mô tả chức năng | Trạng thái `fastgeo` | Lệnh / Ghi chú trong `fastgeo` |
 | :--- | :--- | :---: | :--- |
 | `\GeoVersion`, `\GeoVersionDate`, `\GeoRequireVersion` | Truy xuất phiên bản, ngày phát hành và ràng buộc phiên bản tối thiểu | ✅ Đã có | `VERSION`, `VERSION_DATE`, `requireVersion(minVersion)` |
-| `\GeoSetup` | Thiết lập dung sai mặc định, ngôn ngữ, theme | ✅ Đã có | `configureGlobal(opts)`, `getGlobalSetup()`, `ctx.configure(opts)` |
+| `\GeoSetup` | Thiết lập dung sai mặc định, ngôn ngữ, theme, hạt giống, góc & độ chính xác | ✅ Đã có | `configureGlobal(opts)`, `getGlobalSetup()`, `ctx.configure(opts)`, `ctx.getSettings()` *(dung sai toàn cục liên kết trực tiếp tới bộ kiểm tra quan hệ/predicates)* |
 | `\GeoClearWorkspace` | Xóa toàn bộ thực thể trong workspace hiện tại | ✅ Đã có | `ctx.clear()` trên `FastGeoContext` |
-| `\GeoRealize` | Hiện thực hóa các đối tượng từ kích thước/cấu trúc | ⚠️ Có một phần / Gián tiếp | `createRealizedTriangle(id, a, b, c)` dựng tam giác từ 3 cạnh; trong JS người dùng chủ động dựng đối tượng cần thiết thay vì chế độ `lean` |
-| `\GeoSetupPush`, `\GeoSetupPop` | Ngăn xếp lưu/khôi phục cấu hình tạm thời | ❌ Chưa có | Dùng `ctx.clone()` hoặc tạo `createContext` độc lập |
-| `\GeoScopeBegin`, `\GeoScopeEnd` | Phạm vi cô lập các đối tượng tạo tạm | ❌ Chưa có | Dùng `ctx.clone()` trên `FastGeoContext` |
-| `\GeoSetSeed` | Đặt hạt giống PRNG cho bộ sinh ngẫu nhiên | ❌ Chưa có | Chưa có bộ sinh ngẫu nhiên |
+| `\GeoRealize` | Hiện thực hóa các đối tượng từ kích thước/ràng buộc cấu trúc | ✅ Đã có | `createRealizedTriangle(opts)` *(SSS, SAS, ASA/AAS, `equilateral`, `anchor`, `rotation`, `orientation`, `rad`/`deg`)* & `ctx.realize(spec \| spec[])` *(tam giác, đường tròn, mặt cầu, điểm, đa giác đều)* |
+| `\GeoSetupPush`, `\GeoSetupPop` | Ngăn xếp lưu/khôi phục cấu hình tạm thời | ✅ Đã có | `configureGlobal.push(opts)`, `.pop()`, `.withSetup(opts, fn)`, `.getDepth()` & `ctx.pushSetup()`, `.popSetup()`, `.withSetup()`, `.getSetupDepth()` |
+| `\GeoScopeBegin`, `\GeoScopeEnd` | Phạm vi cô lập các đối tượng tạo tạm và hoàn tác trạng thái | ✅ Đã có | `ctx.beginScope(opts?)`, `ctx.endScope()`, `ctx.withScope(fn, opts?)`, `ctx.getScopeDepth()` *(hỗ trợ `restoreSetup`, `isolateSeed`)* |
+| `\GeoSetSeed` | Đặt hạt giống PRNG cho bộ sinh ngẫu nhiên xác định | ✅ Đã có | `configureGlobal.setSeed(seed)`, `.nextRandom()` & `ctx.setSeed(seed)`, `.nextRandom()`, `.randomPoint(id, spec)` |
 
 ---
 
-## XI. Tổng kết & Khoảng trống Ưu tiên Gợi ý cho `fastgeo`
+## XI. Tổng kết
 
-1. **Những mảng `fastgeo` đã phủ tốt hoặc vượt trội `GeoCompute`:**
+1. **Tình trạng bao phủ của `fastgeo` so với danh mục `GeoCompute` (bao phủ trọn vẹn từ Mục I đến Mục X):**
+   - **Cấu hình, Phiên bản & Quản lý Ngữ cảnh (Mục X):** Đã phủ 100% quản lý phiên bản (`VERSION`, `VERSION_DATE`, `requireVersion`), ngăn xếp cấu hình toàn cục và theo context (`configureGlobal.push/pop/withSetup`, `ctx.pushSetup/popSetup/withSetup`) kết nối động với dung sai tính toán, phạm vi cô lập thực thể (`ctx.beginScope/endScope/withScope`), bộ sinh ngẫu nhiên xác định (`configureGlobal.setSeed`, `ctx.setSeed/nextRandom/randomPoint`), và hiện thực hóa thực thể từ ràng buộc hình học (`createRealizedTriangle` đa chế độ SSS/SAS/ASA/AAS, `ctx.realize`).
    - **Phép Biến hình Hình học & Hình học Xạ ảnh (Mục VI):** Đã phủ 100% phép tịnh tiến vectơ, quay 2D/3D quanh trục (`Rodrigues`, `rad`/`deg`), đối xứng & vị tự trên mọi thực thể (gồm `plane`, `conic`, `arc`, `sector`, `vector`, `circle` 3D), nghịch đảo 2D/3D (đường tròn, mặt cầu, phương tích âm `{ center, power }`), `spiral`, `glide-reflection`, `angle-copy`, tâm đồng dạng xoắn 2 đoạn 2D/3D (`createSimilarityCenter`), cực–đối cực trên cô-nic & mặt cầu (`polar`, `createPlane({ polarOf })`, `pole`), và tam giác đối cực (`createTriangle({ polarOf })`).
    - **Tính toán định lượng THCS, THPT & Trọng tâm Tính toán (Mục VIII):** Đã phủ 100% các phép đo không gian/phẳng và tính toán có hướng: diện tích có hướng (`{ signed: true, normal? }` trên `computeArea`/`computePolygonArea` & `signedArea`), thể tích tứ diện có hướng, góc định hướng & đơn vị độ/radian (`computeAngle`), tỉ số đơn & tỉ số kép (`computeSegmentRatio(..., { mode: 'cross-ratio' | 'simple-ratio' })`), tọa độ tỷ cự 3D (`toBarycentric`), phương tích mặt cầu, biểu thức `evalExpr` truy cập `id.attr`, truy xuất `getValue(..., { strict, unit, format, parenthesized })`, định dạng `formatGeo(..., { format: 'dec'|'frac'|'surd'|'raw' })`, và bộ giải đa năng `solveGeo`.
    - **Điều kiện Logic, Quan hệ Hình học & Kiểm chứng Định lý (Mục IX):** Đã phủ 100% qua các predicate chuẩn (`isDefined(val, prop?)`, `isType` đa kiểu/2D-3D, `isCollinear`/`isConcyclic`/`isConcurrent` đa điểm/đa đường 2D & 3D, `isInside`/`isPointOnSegment` hỗ trợ `strict` và đa giác 2D/3D, `checkValue` hỗ trợ `relative`) cùng `assertRelation` trả về `residual` thực tế cho tất cả 17 quan hệ (`collinear`, `concyclic`, `concurrent`, `parallel`, `perpendicular`, `orthogonal`, `tangent`, `inside`, `between`, `on-segment`, `midpoint`, `equal`, `equal-distances`, `power`, `equal-power`, `bisector`, `supplementary`).
    - **Điểm, Đường thẳng & Đường tròn Olympic cốt lõi (Mục VII):** Đã hoàn thiện đầy đủ các tâm tam giác & điểm đặc biệt (`taylor`, `isodynamic-1/2`, `terquem`, `musselman`, `johnson`, `poncelet`, `perspectiveCenter`, `parallelogram`), đường thẳng định lý (`trilinear-polar`, `isogonal-line`, `splitter`, `cleaver`, `external-bisector-axis`), đường tròn (`terquem-circle`, `coaxial`), đoạn vuông góc chung 3D (`common-perpendicular`), và sinh điểm ngẫu nhiên có hạt giống (`computeLocusSamples`, `createPoint({ random })`).
-2. **Những nhóm lệnh còn lại (Mục X — Workspace stack/scope):**
-   - Trong môi trường JavaScript/TypeScript của `fastgeo`, người dùng chủ động quản lý phạm vi bằng `createContext()` hoặc `ctx.clone()` thay cho các macro stack `\GeoSetupPush`/`\GeoScopeBegin` của LaTeX.
+
 

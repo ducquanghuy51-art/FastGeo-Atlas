@@ -55,21 +55,46 @@ export interface GlobalSetupOptions {
   readonly locale?: 'vi' | 'en' | undefined;
   readonly theme?: string | undefined;
   readonly tolerance?: number | undefined;
+  readonly seed?: number | null | undefined;
+  readonly angleUnit?: AngleUnit | undefined;
+  readonly precision?: number | undefined;
 }
 
 export interface ContextOptions {
   readonly locale?: 'vi' | 'en' | undefined;
   readonly theme?: string | undefined;
   readonly tolerance?: number | undefined;
+  readonly seed?: number | null | undefined;
+  readonly angleUnit?: AngleUnit | undefined;
+  readonly precision?: number | undefined;
 }
 
 export interface ContextSettings {
   readonly locale: 'vi' | 'en';
   readonly theme: string;
   readonly tolerance: number;
+  readonly seed?: number | undefined;
+  readonly angleUnit?: AngleUnit | undefined;
+  readonly precision?: number | undefined;
 }
 
-/** Standard 10-method Thin Context Store contract. */
+export interface ScopeOptions {
+  readonly restoreSetup?: boolean | undefined;
+  readonly isolateSeed?: boolean | undefined;
+}
+
+export interface ConfigureGlobalFn {
+  (options: GlobalSetupOptions): ContextSettings;
+  push(options?: GlobalSetupOptions): ContextSettings;
+  pop(): ContextSettings;
+  withSetup<R>(options: GlobalSetupOptions, fn: (settings: ContextSettings) => R): R;
+  setSeed(seed: number | null): number | undefined;
+  nextRandom(): number;
+  getDepth(): number;
+  reset(): ContextSettings;
+}
+
+/** Standard Thin Context Store + Workspace Scope/Setup/PRNG contract. */
 export interface ContextStore<T extends BaseEntity<string>> {
   register(entity: T): T;
   set(id: Identifier, entity: T): T;
@@ -81,6 +106,16 @@ export interface ContextStore<T extends BaseEntity<string>> {
   clone(): ContextStore<T>;
   configure(options: ContextOptions): ContextSettings;
   getSettings(): ContextSettings;
+  pushSetup(options?: ContextOptions): ContextSettings;
+  popSetup(): ContextSettings;
+  withSetup<R>(options: ContextOptions, fn: (settings: ContextSettings, ctx: this) => R): R;
+  getSetupDepth(): number;
+  beginScope(options?: ScopeOptions): number;
+  endScope(): number;
+  withScope<R>(fn: (ctx: this) => R, options?: ScopeOptions): R;
+  getScopeDepth(): number;
+  setSeed(seed: number | null): number | undefined;
+  nextRandom(): number;
 }
 
 export interface Stroke {
@@ -1011,4 +1046,81 @@ export type GeoSolveSpec =
       readonly point: PointEntity | Point2D | Point3D;
       readonly triangle: TriangleEntity;
     };
+
+export interface RealizeTriangleSpec {
+  readonly kind?: 'triangle' | undefined;
+  readonly id: Identifier;
+  readonly a?: number | undefined;
+  readonly b?: number | undefined;
+  readonly c?: number | undefined;
+  readonly sides?: readonly [number, number, number] | undefined;
+  readonly angleA?: number | undefined;
+  readonly angleB?: number | undefined;
+  readonly angleC?: number | undefined;
+  readonly equilateral?: number | undefined;
+  readonly unit?: AngleUnit | undefined;
+  readonly anchor?: PointEntity | Point2D | Point3D | undefined;
+  readonly rotation?: number | undefined;
+  readonly orientation?: 'ccw' | 'cw' | undefined;
+  readonly register?: boolean | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface RealizeCircleSpec {
+  readonly kind: 'circle';
+  readonly id: Identifier;
+  readonly center?: PointEntity | Point2D | Point3D | undefined;
+  readonly radius?: number | undefined;
+  readonly diameter?: number | undefined;
+  readonly area?: number | undefined;
+  readonly circumference?: number | undefined;
+  readonly normal?: Point3D | undefined;
+  readonly register?: boolean | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface RealizeSphereSpec {
+  readonly kind: 'sphere';
+  readonly id: Identifier;
+  readonly center?: PointEntity | Point2D | Point3D | undefined;
+  readonly radius?: number | undefined;
+  readonly diameter?: number | undefined;
+  readonly surfaceArea?: number | undefined;
+  readonly volume?: number | undefined;
+  readonly register?: boolean | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface RealizeRegularPolygonSpec {
+  readonly kind: 'regular-polygon';
+  readonly idPrefix?: string | undefined;
+  readonly sides: number;
+  readonly sideLength?: number | undefined;
+  readonly circumradius?: number | undefined;
+  readonly radius?: number | undefined;
+  readonly apothem?: number | undefined;
+  readonly area?: number | undefined;
+  readonly center?: PointEntity | Point2D | Point3D | undefined;
+  readonly rotation?: number | undefined;
+  readonly unit?: AngleUnit | undefined;
+  readonly register?: boolean | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface RealizePointSpec {
+  readonly kind: 'point';
+  readonly id: Identifier;
+  readonly point?: PointEntity | Point2D | Point3D | undefined;
+  readonly random?: RandomPointsSpec | undefined;
+  readonly register?: boolean | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export type RealizeSpec =
+  | RealizeTriangleSpec
+  | RealizeCircleSpec
+  | RealizeSphereSpec
+  | RealizeRegularPolygonSpec
+  | RealizePointSpec;
+
 

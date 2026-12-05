@@ -1,17 +1,27 @@
 export const FASTGEO_MWES = {
   createContext: {
-    title: 'Khởi tạo không gian hình học FastGeoContext',
-    summary: 'Tạo context store quản lý đối tượng hình học 2D/3D, kết hợp pure factory createPoint & createTriangle.',
-    definition: 'Hàm factory tạo FastGeoContext đóng vai trò Thin Store quản lý các đối tượng hình học theo id.',
+    title: 'Quản lý workspace, scope cô lập & realize thực thể trên FastGeoContext',
+    summary: 'Tạo FastGeoContext với hạt giống PRNG (seed), ngăn xếp setup tạm thời, scope cô lập thực thể và hiện thực hóa đối tượng từ thông số bằng realize().',
+    definition: 'createContext(options?: ContextOptions) trả về FastGeoContext hỗ trợ beginScope/endScope/withScope, pushSetup/popSetup, setSeed/randomPoint và realize.',
     signature: 'createContext(options?: ContextOptions): FastGeoContext',
-    exampleCode: `import { createContext, createPoint, createTriangle } from 'fastgeo';
+    exampleCode: `import { computeArea, createContext, createPoint, createTriangle } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
 
-const ws = createContext({ locale: 'vi' });
-const A = ws.register(createPoint({ id: 'A', x: 0, y: 0 }));
-const B = ws.register(createPoint({ id: 'B', x: 6, y: 0 }));
-const C = ws.register(createPoint({ id: 'C', x: 2, y: 4 }));
-const tri = ws.register(createTriangle('ABC', A, B, C));
-return { stored: ws.list(), perimeter: tri.perimeter };`,
+const ws = createContext({ locale: 'vi', seed: 2026 });
+const tri = ws.realize({ kind: 'triangle', id: 'ABC', b: 5, c: 4, angleA: 90, unit: 'deg' });
+const randInTri = ws.randomPoint('P', { in: tri });
+
+ws.withScope(() => {
+  ws.register(createPoint('Temp', 99, 99));
+});
+
+return {
+  storedIds: ws.list(),
+  area: computeArea(tri).value,
+  seededPoint: [Number(randInTri.x.toFixed(3)), Number(randInTri.y.toFixed(3))],
+  tempLeaked: ws.has('Temp'),
+  svg: renderSvg([tri, randInTri]),
+};`,
   },
   createFigure: {
     title: 'Dựng SceneIR qua createFigure và xuất SVG',
@@ -1676,6 +1686,79 @@ const polarTri = createTriangle({ id: 'Polar', polarOf: { triangle: tri, wrt: c 
 return {
   vertices: polarTri.vertices.map((v) => [Number(v.x.toFixed(3)), Number(v.y.toFixed(3))]),
   svg: renderSvg([c, tri, polarTri]),
+};`,
+  },
+  configureGlobal: {
+    title: 'Cấu hình toàn cục, ngăn xếp setup (push/pop) & hạt giống PRNG (setSeed)',
+    summary: 'Thiết lập tolerance/locale/theme/seed toàn cục và lưu/khôi phục tạm thời qua configureGlobal.push(), configureGlobal.pop(), configureGlobal.withSetup() hoặc setSeed().',
+    definition: 'Dung sai mặc định từ getGlobalSetup().tolerance ảnh hưởng trực tiếp tới các hàm kiểm tra như isCollinear, checkValue và assertRelation.',
+    signature: 'configureGlobal: ConfigureGlobalFn (call + .push() / .pop() / .withSetup() / .setSeed() / .nextRandom() / .reset())',
+    exampleCode: `import { configureGlobal, createCircle, createPoint, getGlobalSetup, isCollinear } from 'fastgeo';
+
+const beforeStrict = isCollinear([0, 0], [2, 0], [4, 1e-4]);
+const relaxedInside = configureGlobal.withSetup({ tolerance: 1e-3, angleUnit: 'deg' }, () => {
+  return isCollinear([0, 0], [2, 0], [4, 1e-4]);
+});
+const disk = createCircle('D', [0, 0], 4);
+configureGlobal.setSeed(42);
+const r1 = createPoint({ id: 'R1', random: { in: disk } });
+configureGlobal.setSeed(42);
+const r2 = createPoint({ id: 'R2', random: { in: disk } });
+configureGlobal.setSeed(null);
+
+return {
+  beforeStrict,
+  relaxedInside,
+  restoredTolerance: getGlobalSetup().tolerance,
+  reproducibleSeed: r1.x === r2.x && r1.y === r2.y,
+};`,
+  },
+  FastGeoContext: {
+    title: 'Ngăn xếp cấu hình, scope cô lập, PRNG & realize trên FastGeoContext',
+    summary: 'Quản lý vòng đời dựng hình theo khối lệnh: pushSetup/popSetup/withSetup, beginScope/endScope/withScope, setSeed/randomPoint và realize đa thực thể.',
+    definition: 'FastGeoContext giữ kho lưu trữ bất biến cục bộ, cho phép hoàn tác mọi thêm/sửa/xóa thực thể khi rời scope hoặc khôi phục cấu hình/PRNG.',
+    signature: 'class FastGeoContext<T> (pushSetup, popSetup, withSetup, beginScope, endScope, withScope, setSeed, randomPoint, realize)',
+    exampleCode: `import { computeArea, createPoint, FastGeoContext } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const ws = new FastGeoContext({ locale: 'vi', seed: 101 });
+ws.register(createPoint('Base', 0, 0));
+ws.pushSetup({ tolerance: 1e-4, precision: 4 });
+ws.beginScope({ restoreSetup: true, isolateSeed: true });
+const c = ws.realize({ kind: 'circle', id: 'C', area: 9 * Math.PI, center: [1, 1] });
+ws.popSetup();
+ws.endScope(); // tự động thu hồi C và khôi phục trạng thái trước scope
+
+const eqTri = ws.realize({ kind: 'triangle', id: 'Eq', equilateral: 4 });
+return {
+  workspaceIds: ws.list(),
+  circleRemovedAfterScope: !ws.has('C'),
+  restoredTolerance: ws.getSettings().tolerance,
+  equilateralArea: Number(computeArea(eqTri).value.toFixed(4)),
+  svg: renderSvg([eqTri, c]),
+};`,
+  },
+  createRealizedTriangle: {
+    title: 'Hiện thực hóa tam giác từ các ràng buộc cạnh & góc (SSS, SAS, ASA/AAS)',
+    summary: 'Dựng TriangleEntity từ độ dài 3 cạnh (a, b, c) hoặc object cấu hình hỗ trợ SAS, ASA/AAS, tam giác đều, anchor, góc xoay (rad/deg) và hướng đỉnh (ccw/cw).',
+    definition: 'Hỗ trợ cả signature cổ điển createRealizedTriangle(id, a, b, c) và overload RealizeTriangleSpec với { sides | equilateral | b, c, angleA | a, angleB, angleC, unit, anchor, rotation, orientation }.',
+    signature: 'createRealizedTriangle(id, a, b, c, opts?) | createRealizedTriangle(options: Omit<RealizeTriangleSpec, "kind" | "register">): TriangleEntity',
+    exampleCode: `import { computeArea, computeTriangleSides, createRealizedTriangle } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const tSAS = createRealizedTriangle({ id: 'TSAS', b: 4, c: 3, angleA: 90, unit: 'deg' });
+const tASA = createRealizedTriangle({
+  id: 'TASA',
+  a: 5,
+  angleB: 60,
+  angleC: 60,
+  unit: 'deg',
+  anchor: [5, 0],
+});
+return {
+  sasArea: computeArea(tSAS).value,
+  asaSides: computeTriangleSides(tASA).map((s) => Number(s.value.toFixed(3))),
+  svg: renderSvg([tSAS, tASA]),
 };`,
   },
 };

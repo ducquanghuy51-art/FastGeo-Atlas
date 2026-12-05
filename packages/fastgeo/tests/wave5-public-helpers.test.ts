@@ -40,6 +40,7 @@ import {
   computeTriangleSides,
   computeTrigRatios,
   computeTripleProduct,
+  configureGlobal,
   createAltitude,
   createAngleBisector,
   createAngleBisectorFoot,
@@ -51,6 +52,7 @@ import {
   createCircleFromPoints,
   createConic,
   createConjugatePoint,
+  createContext,
   createLine,
   createLine3D,
   createMedian,
@@ -76,8 +78,10 @@ import {
   createTriangleTouchpoint,
   createVector,
   evalExpr,
+  FastGeoContext,
   formatGeo,
   fromBarycentric,
+  getGlobalSetup,
   getValue,
   homothety,
   intersectCircles,
@@ -102,6 +106,7 @@ import {
   projectPointOnLine,
   projectPointOnPlane,
   reflect,
+  requireVersion,
   rotate,
   solveGeo,
   solveLinePlaneExtrema,
@@ -110,7 +115,12 @@ import {
   toBarycentric,
   transformGeo,
   translate,
+  VERSION,
+  VERSION_DATE,
+  type CircleEntity,
   type PointEntity,
+  type SphereEntity,
+  type TriangleEntity,
 } from '../src/index.js';
 import { isFastGeoError } from '../src/errors/index.js';
 
@@ -3827,6 +3837,188 @@ test('Section VI: transformations, 3D axis rotation, 3D inversion, spiral, glide
   // Invalid spiral center when segments represent a pure translation
   assert.throws(() => createSimilarityCenter('SS_bad', [0, 0], [2, 0], [1, 3], [3, 3]), isFastGeoError);
 });
+
+test('Section X: VERSION, global/context setup push/pop/withSetup, live tolerance, workspace scopes, seeded PRNG, and realize', () => {
+  // 1. Version checks
+  assert.equal(typeof VERSION, 'string');
+  assert.equal(typeof VERSION_DATE, 'string');
+  requireVersion('2.0.0');
+
+  // 2. Global setup push / pop / withSetup & live tolerance propagation
+  const baseTolerance = getGlobalSetup().tolerance;
+  assert.equal(configureGlobal.getDepth(), 0);
+  // (0,0), (2,0), (4, 1e-4) is NOT collinear under default 1e-9 tolerance
+  assert.equal(isCollinear([0, 0], [2, 0], [4, 1e-4]), false);
+  assert.equal(checkValue(1, 1 + 1e-4), false);
+
+  configureGlobal.push({ tolerance: 1e-3, angleUnit: 'deg', precision: 4, locale: 'vi' });
+  assert.equal(configureGlobal.getDepth(), 1);
+  assert.equal(getGlobalSetup().tolerance, 1e-3);
+  assert.equal(getGlobalSetup().angleUnit, 'deg');
+  assert.equal(getGlobalSetup().precision, 4);
+  // Live tolerance dynamically relaxes compute predicates & assertRelation
+  assert.equal(isCollinear([0, 0], [2, 0], [4, 1e-4]), true);
+  assert.equal(checkValue(1, 1 + 1e-4), true);
+  assert.equal(assertRelation('equal', [1, 1 + 1e-4]).passed, true);
+
+  const innerRes = configureGlobal.withSetup({ tolerance: 1e-12 }, () => {
+    assert.equal(configureGlobal.getDepth(), 2);
+    return isCollinear([0, 0], [2, 0], [4, 1e-10]);
+  });
+  assert.equal(innerRes, false);
+  assert.equal(configureGlobal.getDepth(), 1);
+  assert.equal(getGlobalSetup().tolerance, 1e-3);
+
+  configureGlobal.pop();
+  assert.equal(configureGlobal.getDepth(), 0);
+  assert.equal(getGlobalSetup().tolerance, baseTolerance);
+  assert.equal(isCollinear([0, 0], [2, 0], [4, 1e-4]), false);
+  assert.throws(() => configureGlobal.pop(), isFastGeoError);
+
+  // 3. Global seeded PRNG reproducibility (\GeoSetSeed)
+  const unitDisk = createCircle('Disk', [0, 0], 5);
+  configureGlobal.setSeed(42);
+  const gP1 = createPoint({ id: 'G1', random: { in: unitDisk } });
+  const gP2 = createPoint({ id: 'G2', random: { in: unitDisk } });
+  assert.notEqual(gP1.x, gP2.x);
+  // Resetting seed reproduces exact same sequence
+  configureGlobal.setSeed(42);
+  const gP1b = createPoint({ id: 'G1b', random: { in: unitDisk } });
+  const gP2b = createPoint({ id: 'G2b', random: { in: unitDisk } });
+  assert.equal(gP1.x, gP1b.x);
+  assert.equal(gP1.y, gP1b.y);
+  assert.equal(gP2.x, gP2b.x);
+  assert.equal(gP2.y, gP2b.y);
+  configureGlobal.setSeed(null);
+
+  // 4. Context setup stack + seeded PRNG + clone independence
+  const ws = new FastGeoContext({ locale: 'vi', seed: 12345, angleUnit: 'deg', precision: 5 });
+  assert.equal(ws.getSetupDepth(), 0);
+  const u1 = ws.nextRandom();
+  const u2 = ws.nextRandom();
+  ws.setSeed(12345);
+  assert.equal(ws.nextRandom(), u1);
+  assert.equal(ws.nextRandom(), u2);
+
+  ws.pushSetup({ tolerance: 1e-4, precision: 2, seed: 999 });
+  assert.equal(ws.getSetupDepth(), 1);
+  assert.equal(ws.getSettings().tolerance, 1e-4);
+  assert.equal(ws.getSettings().precision, 2);
+  const seededAt999 = ws.nextRandom();
+  ws.popSetup();
+  assert.equal(ws.getSetupDepth(), 0);
+  assert.equal(ws.getSettings().precision, 5);
+  ws.setSeed(999);
+  assert.equal(ws.nextRandom(), seededAt999);
+
+  // 5. Workspace scope isolation (\GeoScopeBegin / \GeoScopeEnd)
+  const A0 = createPoint('A0', 0, 0);
+  const B0 = createPoint('B0', 4, 0);
+  ws.register(A0);
+  ws.register(B0);
+  assert.equal(ws.getScopeDepth(), 0);
+
+  ws.beginScope({ isolateSeed: true });
+  assert.equal(ws.getScopeDepth(), 1);
+  ws.register(createPoint('Temp1', 9, 9));
+  ws.register(createPoint('A0', 100, 200)); // overwrites A0 temporarily inside scope
+  assert.equal((ws.get('A0') as PointEntity | undefined)?.x, 100);
+  ws.delete('B0'); // deletes B0 temporarily inside scope
+  assert.equal(ws.has('B0'), false);
+
+  ws.withScope(
+    () => {
+      assert.equal(ws.getScopeDepth(), 2);
+      ws.register(createPoint('Temp2', -3, -4));
+      assert.equal(ws.has('Temp2'), true);
+    },
+    { restoreSetup: true },
+  );
+  assert.equal(ws.getScopeDepth(), 1);
+  assert.equal(ws.has('Temp2'), false);
+  assert.equal(ws.has('Temp1'), true);
+
+  ws.endScope();
+  assert.equal(ws.getScopeDepth(), 0);
+  assert.equal(ws.has('Temp1'), false);
+  assert.equal(ws.has('B0'), true);
+  assert.equal((ws.get('A0') as PointEntity | undefined)?.x, A0.x);
+  assert.equal((ws.get('B0') as PointEntity | undefined)?.x, B0.x);
+  assert.throws(() => ws.endScope(), isFastGeoError);
+
+  // 6. Enriched createRealizedTriangle (SSS, SAS, ASA/AAS, equilateral, anchor/rotation/orientation)
+  const triSAS = createRealizedTriangle({
+    id: 'TSAS',
+    b: 5,
+    c: 4,
+    angleA: 90,
+    unit: 'deg',
+    anchor: [1, 2],
+    orientation: 'ccw',
+  });
+  near(computeArea(triSAS).value, 10);
+  near(triSAS.vertices[1].x, 1);
+  near(triSAS.vertices[1].y, 2);
+  near(computeTriangleSides(triSAS)[0].value, Math.hypot(4, 5));
+
+  const triASA = createRealizedTriangle({
+    id: 'TASA',
+    a: 6,
+    angleB: 60,
+    angleC: 60,
+    unit: 'deg',
+  });
+  const asaSides = computeTriangleSides(triASA);
+  near(asaSides[0].value, 6);
+  near(asaSides[1].value, 6);
+  near(asaSides[2].value, 6);
+
+  const triCW = createRealizedTriangle({
+    id: 'TCW',
+    equilateral: 4,
+    orientation: 'cw',
+    rotation: 30,
+    unit: 'deg',
+  });
+  near(computeArea(triCW).value, 4 * Math.sqrt(3));
+  assert.ok((computeArea(triCW, { signed: true }).value ?? 0) < 0);
+
+  // Invalid ASA (angleB + angleC >= 180) throws
+  assert.throws(
+    () => createRealizedTriangle({ id: 'Tbad', a: 5, angleB: 100, angleC: 90, unit: 'deg' }),
+    isFastGeoError,
+  );
+
+  // 7. FastGeoContext.realize() & ctx.randomPoint() (\GeoRealize)
+  const ws2 = createContext({ seed: 777 });
+  const containerTri = createTriangle('Tin', [0, 0], [6, 0], [0, 6]);
+  const realized = ws2.realize([
+    { kind: 'triangle', id: 'TriR', sides: [3, 4, 5] },
+    { kind: 'circle', id: 'CircR', area: 16 * Math.PI, center: [2, -1] },
+    { kind: 'sphere', id: 'SphR', volume: 36 * Math.PI, center: [0, 0, 1] },
+    { kind: 'point', id: 'PtR', random: { in: containerTri } },
+    { kind: 'regular-polygon', idPrefix: 'Hex', sides: 6, sideLength: 2, center: [1, 1] },
+  ]);
+  assert.equal(realized.length, 5);
+  const rTri = ws2.get('TriR') as TriangleEntity | undefined;
+  const rCirc = ws2.get('CircR') as CircleEntity | undefined;
+  const rSph = ws2.get('SphR') as SphereEntity | undefined;
+  const rPt = ws2.get('PtR') as PointEntity | undefined;
+  assert.ok(rTri && rCirc && rSph && rPt);
+  near(computeArea(rTri).value, 6);
+  near(rCirc.radius, 4);
+  near(rSph.radius, 3);
+  assert.equal(ws2.has('Hex1') && ws2.has('Hex6'), true);
+  near(computeDistance(ws2.get('Hex1') as PointEntity, ws2.get('Hex2') as PointEntity).value, 2);
+
+  // Clone preserves PRNG reproducibility & decouples from original
+  const wsClone = ws2.clone();
+  const nextA = ws2.randomPoint('NextA', { in: rCirc });
+  const nextB = wsClone.randomPoint('NextB', { in: rCirc });
+  assert.equal(nextA.x, nextB.x);
+  assert.equal(nextA.y, nextB.y);
+});
+
 
 
 

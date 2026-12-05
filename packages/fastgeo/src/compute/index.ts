@@ -17,6 +17,7 @@ import {
   validateId,
   validateRange,
 } from '../internal/validation/index.js';
+import { getGlobalSetup } from '../core/config.js';
 import {
   createCircle,
   createLine,
@@ -86,6 +87,10 @@ import type {
 } from '../types/index.js';
 
 const DEFAULT_TOLERANCE = 1e-9;
+
+function getDefaultTolerance(): number {
+  return getGlobalSetup().tolerance;
+}
 
 function asPoint(input: PointInput, operation: string, fallbackId = 'P'): PointEntity {
   if (Array.isArray(input)) {
@@ -1462,7 +1467,7 @@ function parseInsideToleranceOptions(
   op: string,
 ): { readonly tol: number; readonly strict: boolean } {
   if (toleranceOrOptions === undefined) {
-    return { tol: DEFAULT_TOLERANCE, strict: false };
+    return { tol: getDefaultTolerance(), strict: false };
   }
   if (typeof toleranceOrOptions === 'number') {
     const tol = validateFinite(toleranceOrOptions, op, 'tolerance');
@@ -1476,7 +1481,7 @@ function parseInsideToleranceOptions(
   const tol =
     toleranceOrOptions.tolerance !== undefined
       ? validateFinite(toleranceOrOptions.tolerance, op, 'tolerance')
-      : DEFAULT_TOLERANCE;
+      : getDefaultTolerance();
   if (tol < 0) {
     throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
   }
@@ -1518,7 +1523,7 @@ export function isPointOnSegment(
   point: PointInput,
   aOrSegment: PointInput | LineEntity,
   bOrOptions?: PointInput | number | InsideOptions,
-  toleranceOrOptions: number | InsideOptions = DEFAULT_TOLERANCE,
+  toleranceOrOptions: number | InsideOptions = getDefaultTolerance(),
 ): boolean {
   const op = 'isPointOnSegment';
   const P = asPoint(point, op, 'point');
@@ -1961,7 +1966,7 @@ export function computeSegmentRatio(
   const tol =
     options.tolerance !== undefined
       ? validateFinite(options.tolerance, op, 'tolerance')
-      : DEFAULT_TOLERANCE;
+      : getDefaultTolerance();
   const mode = options.mode ?? (options.signed ? 'signed' : 'ratio');
   if (mode !== 'ratio' && mode !== 'signed' && mode !== 'cross-ratio' && mode !== 'simple-ratio') {
     throw new FastGeoError(
@@ -4474,7 +4479,7 @@ export interface IntersectLineQueryOptions extends IntersectQueryOptions {
 }
 
 function validateTolerance(tol: number | undefined, op: string): number {
-  if (tol === undefined) return DEFAULT_TOLERANCE;
+  if (tol === undefined) return getDefaultTolerance();
   const v = validateFinite(tol, op, 'tolerance');
   if (v < 0) {
     throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
@@ -7148,7 +7153,7 @@ function collectVariadicPoints(
         `Unexpected extra arguments after points array in ${op}.`,
       );
     }
-    const tol = second !== undefined ? validateFinite(second, op, 'tolerance') : DEFAULT_TOLERANCE;
+    const tol = second !== undefined ? validateFinite(second, op, 'tolerance') : getDefaultTolerance();
     if (first.length < 3) {
       throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, `${op} requires at least 3 points.`);
     }
@@ -7161,7 +7166,7 @@ function collectVariadicPoints(
   }
   rawPoints.push(second, third);
 
-  let tol = DEFAULT_TOLERANCE;
+  let tol = getDefaultTolerance();
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i]!;
     if (typeof arg === 'number') {
@@ -7313,7 +7318,7 @@ export function isConcurrent(
 ): boolean {
   const op = 'isConcurrent';
   let lines: LineEntity[];
-  let tol = DEFAULT_TOLERANCE;
+  let tol = getDefaultTolerance();
   if (Array.isArray(l1)) {
     if (l3 !== undefined || rest.length > 0) {
       throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Unexpected extra arguments after lines array.');
@@ -7444,7 +7449,7 @@ export function isConcyclic(
 ): boolean {
   const op = 'isConcyclic';
   let points: PointEntity[];
-  let tol = DEFAULT_TOLERANCE;
+  let tol = getDefaultTolerance();
   if (isPointListArg(p1)) {
     if (p3 !== undefined || p4 !== undefined || rest.length > 0) {
       throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Unexpected extra arguments after points array.');
@@ -7725,7 +7730,7 @@ function insideRegionCheck(
 export function isInside(
   point: PointInput,
   region: CircleEntity | TriangleEntity | SphereEntity | ConicEntity | readonly PointInput[],
-  toleranceOrOptions: number | InsideOptions = DEFAULT_TOLERANCE,
+  toleranceOrOptions: number | InsideOptions = getDefaultTolerance(),
 ): boolean {
   const op = 'isInside';
   const { tol, strict } = parseInsideToleranceOptions(toleranceOrOptions, op);
@@ -7775,7 +7780,7 @@ function parallelResidual(
 export function isParallel(
   a: LineEntity | VectorEntity | PlaneEntity,
   b: LineEntity | VectorEntity | PlaneEntity,
-  tolerance = DEFAULT_TOLERANCE,
+  tolerance = getDefaultTolerance(),
 ): boolean {
   const op = 'isParallel';
   const tol = validateFinite(tolerance, op, 'tolerance');
@@ -7825,7 +7830,7 @@ function perpendicularResidual(
 export function isPerpendicular(
   a: LineEntity | VectorEntity | PlaneEntity,
   b: LineEntity | VectorEntity | PlaneEntity,
-  tolerance = DEFAULT_TOLERANCE,
+  tolerance = getDefaultTolerance(),
 ): boolean {
   const op = 'isPerpendicular';
   const tol = validateFinite(tolerance, op, 'tolerance');
@@ -7908,7 +7913,7 @@ function tangentResidual(
 export function isTangent(
   a: LineEntity | CircleEntity | PlaneEntity | SphereEntity | ConicEntity,
   b: LineEntity | CircleEntity | SphereEntity | PlaneEntity | ConicEntity,
-  tolerance = DEFAULT_TOLERANCE,
+  tolerance = getDefaultTolerance(),
 ): boolean {
   const op = 'isTangent';
   const tol = validateFinite(tolerance, op, 'tolerance');
@@ -7979,10 +7984,10 @@ function extractCheckNumber(v: unknown): number | null {
 export function checkValue(
   actual: number | MathValue | BigRat,
   expected: number | MathValue | BigRat,
-  toleranceOrOptions: number | CheckValueOptions = DEFAULT_TOLERANCE,
+  toleranceOrOptions: number | CheckValueOptions = getDefaultTolerance(),
 ): boolean {
   const op = 'checkValue';
-  let tol = DEFAULT_TOLERANCE;
+  let tol = getDefaultTolerance();
   let relative = false;
   if (typeof toleranceOrOptions === 'number') {
     tol = validateFinite(toleranceOrOptions, op, 'tolerance');
@@ -8053,7 +8058,7 @@ export function assertRelation(
   if (!Array.isArray(args)) {
     throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'args must be an array.');
   }
-  const tol = options.tolerance !== undefined ? validateFinite(options.tolerance, op, 'tolerance') : DEFAULT_TOLERANCE;
+  const tol = options.tolerance !== undefined ? validateFinite(options.tolerance, op, 'tolerance') : getDefaultTolerance();
   if (tol < 0) {
     throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
   }

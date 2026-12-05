@@ -1,6 +1,7 @@
 import { FastGeoError, FASTGEO_ERROR_CODES } from '../errors/index.js';
 import { EPSILON, formatNumericValue } from '../internal/math/index.js';
 import { deepFreeze } from '../internal/utils/freeze.js';
+import { hasGlobalSeed, nextGlobalRandom } from './config.js';
 import {
   assertPlainObject,
   rejectUnknownKeys,
@@ -28,6 +29,7 @@ import type {
   PointEntity,
   RandomPointMode,
   RandomPointsSpec,
+  RealizeTriangleSpec,
   RotateAxisSpec,
   RotateOptions,
   SectorEntity,
@@ -4503,20 +4505,165 @@ export function createCircleFromPoints(
   return createCircle(validId, center, radius, options.meta !== undefined ? { meta: options.meta } : undefined);
 }
 
+export function createRealizedTriangle(options: Omit<RealizeTriangleSpec, 'kind' | 'register'>): TriangleEntity;
 export function createRealizedTriangle(
   id: Identifier,
   a: number,
   b: number,
   c: number,
+  options?: BaseOpts,
+): TriangleEntity;
+export function createRealizedTriangle(
+  idOrOpts: Identifier | Omit<RealizeTriangleSpec, 'kind' | 'register'>,
+  a?: number,
+  b?: number,
+  c?: number,
   options: BaseOpts = {},
 ): TriangleEntity {
   const op = 'createRealizedTriangle';
-  assertPlainObject(options, op);
-  rejectUnknownKeys(options, ['meta'], op);
-  const validId = validateId(id, op);
-  const sa = validateFinite(a, op, 'a');
-  const sb = validateFinite(b, op, 'b');
-  const sc = validateFinite(c, op, 'c');
+
+  let validId: string;
+  let sa: number;
+  let sb: number;
+  let sc: number;
+  let ax = 0;
+  let ay = 0;
+  let az: number | undefined;
+  let rotRad = 0;
+  let orientSign = 1;
+  let meta: Readonly<Record<string, unknown>> | undefined;
+
+  if (typeof idOrOpts !== 'string') {
+    assertPlainObject(idOrOpts, op);
+    rejectUnknownKeys(
+      idOrOpts,
+      [
+        'id',
+        'a',
+        'b',
+        'c',
+        'sides',
+        'angleA',
+        'angleB',
+        'angleC',
+        'equilateral',
+        'unit',
+        'anchor',
+        'rotation',
+        'orientation',
+        'meta',
+      ],
+      op,
+    );
+    validId = validateId(idOrOpts.id, op);
+    meta = idOrOpts.meta;
+    const unit: AngleUnit = idOrOpts.unit ?? 'rad';
+    if (unit !== 'rad' && unit !== 'deg') {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_OPTION, op, 'unit must be "rad" or "deg".');
+    }
+    const toRad = (ang: number): number => (unit === 'deg' ? (ang * Math.PI) / 180 : ang);
+    if (idOrOpts.rotation !== undefined) {
+      rotRad = toRad(validateFinite(idOrOpts.rotation, op, 'rotation'));
+    }
+    if (idOrOpts.orientation !== undefined) {
+      if (idOrOpts.orientation !== 'ccw' && idOrOpts.orientation !== 'cw') {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_OPTION, op, 'orientation must be "ccw" or "cw".');
+      }
+      orientSign = idOrOpts.orientation === 'cw' ? -1 : 1;
+    }
+    if (idOrOpts.anchor !== undefined) {
+      const anc = coercePoint(idOrOpts.anchor, op, 'anchor');
+      ax = anc.x;
+      ay = anc.y;
+      az = anc.z;
+    }
+
+    const eqSide = idOrOpts.equilateral;
+    const sidesTuple = idOrOpts.sides;
+    const aOpt = idOrOpts.a;
+    const bOpt = idOrOpts.b;
+    const cOpt = idOrOpts.c;
+    const angAOpt = idOrOpts.angleA !== undefined ? toRad(validateFinite(idOrOpts.angleA, op, 'angleA')) : undefined;
+    const angBOpt = idOrOpts.angleB !== undefined ? toRad(validateFinite(idOrOpts.angleB, op, 'angleB')) : undefined;
+    const angCOpt = idOrOpts.angleC !== undefined ? toRad(validateFinite(idOrOpts.angleC, op, 'angleC')) : undefined;
+
+    if (eqSide !== undefined) {
+      const s = validateFinite(eqSide, op, 'equilateral');
+      sa = s;
+      sb = s;
+      sc = s;
+    } else if (sidesTuple !== undefined) {
+      if (!Array.isArray(sidesTuple) || sidesTuple.length !== 3) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'sides must be a 3-tuple [a, b, c].');
+      }
+      sa = validateFinite(sidesTuple[0], op, 'sides[0]');
+      sb = validateFinite(sidesTuple[1], op, 'sides[1]');
+      sc = validateFinite(sidesTuple[2], op, 'sides[2]');
+    } else if (aOpt !== undefined && bOpt !== undefined && cOpt !== undefined) {
+      sa = validateFinite(aOpt, op, 'a');
+      sb = validateFinite(bOpt, op, 'b');
+      sc = validateFinite(cOpt, op, 'c');
+    } else if (bOpt !== undefined && cOpt !== undefined && angAOpt !== undefined) {
+      sb = validateFinite(bOpt, op, 'b');
+      sc = validateFinite(cOpt, op, 'c');
+      if (angAOpt <= 0 || angAOpt >= Math.PI) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Triangle angleA must lie strictly in (0, pi).');
+      }
+      sa = Math.sqrt(Math.max(0, sb * sb + sc * sc - 2 * sb * sc * Math.cos(angAOpt)));
+    } else if (aOpt !== undefined && cOpt !== undefined && angBOpt !== undefined) {
+      sa = validateFinite(aOpt, op, 'a');
+      sc = validateFinite(cOpt, op, 'c');
+      if (angBOpt <= 0 || angBOpt >= Math.PI) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Triangle angleB must lie strictly in (0, pi).');
+      }
+      sb = Math.sqrt(Math.max(0, sa * sa + sc * sc - 2 * sa * sc * Math.cos(angBOpt)));
+    } else if (aOpt !== undefined && bOpt !== undefined && angCOpt !== undefined) {
+      sa = validateFinite(aOpt, op, 'a');
+      sb = validateFinite(bOpt, op, 'b');
+      if (angCOpt <= 0 || angCOpt >= Math.PI) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Triangle angleC must lie strictly in (0, pi).');
+      }
+      sc = Math.sqrt(Math.max(0, sa * sa + sb * sb - 2 * sa * sb * Math.cos(angCOpt)));
+    } else {
+      const angCount = [angAOpt, angBOpt, angCOpt].filter((x) => x !== undefined).length;
+      const sideCount = [aOpt, bOpt, cOpt].filter((x) => x !== undefined).length;
+      if (angCount < 2 || sideCount < 1) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.MISSING_FIELD,
+          op,
+          'createRealizedTriangle requires SSS (a, b, c | sides), SAS (2 sides + included angle), ASA/AAS (1 side + 2 angles), or equilateral.',
+        );
+      }
+      const A = angAOpt ?? Math.PI - (angBOpt! + angCOpt!);
+      const B = angBOpt ?? Math.PI - (angAOpt! + angCOpt!);
+      const C = angCOpt ?? Math.PI - (angAOpt! + angBOpt!);
+      if (A <= EPSILON || B <= EPSILON || C <= EPSILON || A + B + C >= Math.PI + 1e-6) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'Triangle angles must be positive and sum to less than 180 degrees.',
+        );
+      }
+      const ratio =
+        aOpt !== undefined
+          ? validateFinite(aOpt, op, 'a') / Math.sin(A)
+          : bOpt !== undefined
+            ? validateFinite(bOpt, op, 'b') / Math.sin(B)
+            : validateFinite(cOpt!, op, 'c') / Math.sin(C);
+      sa = ratio * Math.sin(A);
+      sb = ratio * Math.sin(B);
+      sc = ratio * Math.sin(C);
+    }
+  } else {
+    assertPlainObject(options, op);
+    rejectUnknownKeys(options, ['meta'], op);
+    meta = options.meta;
+    validId = validateId(idOrOpts, op);
+    sa = validateFinite(a, op, 'a');
+    sb = validateFinite(b, op, 'b');
+    sc = validateFinite(c, op, 'c');
+  }
+
   if (sa <= 0 || sb <= 0 || sc <= 0 || sa + sb <= sc || sa + sc <= sb || sb + sc <= sa) {
     throw new FastGeoError(
       FASTGEO_ERROR_CODES.INVALID_INPUT,
@@ -4525,12 +4672,23 @@ export function createRealizedTriangle(
       { reason: 'triangle-inequality', a: sa, b: sb, c: sc },
     );
   }
-  const pB = makePoint(`${validId}_B`, 0, 0, undefined, undefined, op);
-  const pC = makePoint(`${validId}_C`, sa, 0, undefined, undefined, op);
+  const cosR = Math.cos(rotRad);
+  const sinR = Math.sin(rotRad);
   const xA = (sa * sa + sc * sc - sb * sb) / (2 * sa);
-  const yA = Math.sqrt(Math.max(0, sc * sc - xA * xA));
-  const pA = makePoint(`${validId}_A`, xA, yA, undefined, undefined, op);
-  return createTriangle(validId, pA, pB, pC, options);
+  const yA = orientSign * Math.sqrt(Math.max(0, sc * sc - xA * xA));
+  const place = (lx: number, ly: number, ptId: string) =>
+    makePoint(
+      ptId,
+      ax + lx * cosR - ly * sinR,
+      ay + lx * sinR + ly * cosR,
+      az,
+      undefined,
+      op,
+    );
+  const pB = place(0, 0, `${validId}_B`);
+  const pC = place(sa, 0, `${validId}_C`);
+  const pA = place(xA, yA, `${validId}_A`);
+  return createTriangle(validId, pA, pB, pC, meta !== undefined ? { meta } : {});
 }
 
 export function createPointCoordinates(
@@ -8443,6 +8601,7 @@ export function generateRandomPointsInternal(
   count: number,
   options: {
     readonly seed?: number | undefined;
+    readonly rand?: (() => number) | undefined;
     readonly id?: Identifier | undefined;
     readonly idPrefix?: string | undefined;
     readonly signal?: { readonly aborted: boolean } | undefined;
@@ -8480,11 +8639,14 @@ export function generateRandomPointsInternal(
   }
 
   const seedRaw = options.seed ?? spec.seed;
-  const seed =
+  const rand: () => number =
     seedRaw !== undefined
-      ? Math.floor(validateFinite(seedRaw, op, 'seed'))
-      : Math.floor(Math.random() * 0xffffffff);
-  const rand = mulberry32(seed);
+      ? mulberry32(Math.floor(validateFinite(seedRaw, op, 'seed')))
+      : options.rand !== undefined
+        ? options.rand
+        : hasGlobalSeed()
+          ? mulberry32(Math.floor(nextGlobalRandom() * 0xffffffff))
+          : mulberry32(Math.floor(Math.random() * 0xffffffff));
 
   let mode: RandomPointMode | undefined = spec.mode;
   let targetEntity: GeoEntity | undefined =

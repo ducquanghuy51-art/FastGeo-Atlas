@@ -22,11 +22,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-configureglobal",
               "groupId": "fastgeo-config-context",
               "name": "configureGlobal",
-              "title": "configureGlobal (fastgeo)",
+              "title": "Cấu hình toàn cục, ngăn xếp setup (push/pop) & hạt giống PRNG (setSeed)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm config-context, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Thiết lập tolerance/locale/theme/seed toàn cục và lưu/khôi phục tạm thời qua configureGlobal.push(), configureGlobal.pop(), configureGlobal.withSetup() hoặc setSeed().",
+              "definition": "Dung sai mặc định từ getGlobalSetup().tolerance ảnh hưởng trực tiếp tới các hàm kiểm tra như isCollinear, checkValue và assertRelation.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -35,20 +35,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { configureGlobal } from 'fastgeo';",
+                "signature": "configureGlobal: ConfigureGlobalFn (call + .push() / .pop() / .withSetup() / .setSeed() / .nextRandom() / .reset())",
                 "parameters": []
               },
-              "exampleCode": "import { configureGlobal, getGlobalSetup } from 'fastgeo';\n\nconst updated = configureGlobal({ locale: 'vi', theme: 'sgk-vietnam', tolerance: 1e-7 });\nconst active = getGlobalSetup();\nreturn { locale: updated.locale, theme: active.theme, tolerance: active.tolerance };"
+              "exampleCode": "import { configureGlobal, createCircle, createPoint, getGlobalSetup, isCollinear } from 'fastgeo';\n\nconst beforeStrict = isCollinear([0, 0], [2, 0], [4, 1e-4]);\nconst relaxedInside = configureGlobal.withSetup({ tolerance: 1e-3, angleUnit: 'deg' }, () => {\n  return isCollinear([0, 0], [2, 0], [4, 1e-4]);\n});\nconst disk = createCircle('D', [0, 0], 4);\nconfigureGlobal.setSeed(42);\nconst r1 = createPoint({ id: 'R1', random: { in: disk } });\nconfigureGlobal.setSeed(42);\nconst r2 = createPoint({ id: 'R2', random: { in: disk } });\nconfigureGlobal.setSeed(null);\n\nreturn {\n  beforeStrict,\n  relaxedInside,\n  restoredTolerance: getGlobalSetup().tolerance,\n  reproducibleSeed: r1.x === r2.x && r1.y === r2.y,\n};"
             },
             {
               "id": "fastgeo-createcontext",
               "groupId": "fastgeo-config-context",
               "name": "createContext",
-              "title": "Khởi tạo không gian hình học FastGeoContext",
+              "title": "Quản lý workspace, scope cô lập & realize thực thể trên FastGeoContext",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Tạo context store quản lý đối tượng hình học 2D/3D, kết hợp pure factory createPoint & createTriangle.",
-              "definition": "Hàm factory tạo FastGeoContext đóng vai trò Thin Store quản lý các đối tượng hình học theo id.",
+              "summary": "Tạo FastGeoContext với hạt giống PRNG (seed), ngăn xếp setup tạm thời, scope cô lập thực thể và hiện thực hóa đối tượng từ thông số bằng realize().",
+              "definition": "createContext(options?: ContextOptions) trả về FastGeoContext hỗ trợ beginScope/endScope/withScope, pushSetup/popSetup, setSeed/randomPoint và realize.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -60,7 +60,7 @@ export const fastgeoLibrary: JsLibrary = {
                 "signature": "createContext(options?: ContextOptions): FastGeoContext",
                 "parameters": []
               },
-              "exampleCode": "import { createContext, createPoint, createTriangle } from 'fastgeo';\n\nconst ws = createContext({ locale: 'vi' });\nconst A = ws.register(createPoint({ id: 'A', x: 0, y: 0 }));\nconst B = ws.register(createPoint({ id: 'B', x: 6, y: 0 }));\nconst C = ws.register(createPoint({ id: 'C', x: 2, y: 4 }));\nconst tri = ws.register(createTriangle('ABC', A, B, C));\nreturn { stored: ws.list(), perimeter: tri.perimeter };"
+              "exampleCode": "import { computeArea, createContext, createPoint, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst ws = createContext({ locale: 'vi', seed: 2026 });\nconst tri = ws.realize({ kind: 'triangle', id: 'ABC', b: 5, c: 4, angleA: 90, unit: 'deg' });\nconst randInTri = ws.randomPoint('P', { in: tri });\n\nws.withScope(() => {\n  ws.register(createPoint('Temp', 99, 99));\n});\n\nreturn {\n  storedIds: ws.list(),\n  area: computeArea(tri).value,\n  seededPoint: [Number(randInTri.x.toFixed(3)), Number(randInTri.y.toFixed(3))],\n  tempLeaked: ws.has('Temp'),\n  svg: renderSvg([tri, randInTri]),\n};"
             },
             {
               "id": "fastgeo-defaultcontext",
@@ -88,11 +88,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-fastgeocontext",
               "groupId": "fastgeo-config-context",
               "name": "FastGeoContext",
-              "title": "FastGeoContext (fastgeo)",
+              "title": "Ngăn xếp cấu hình, scope cô lập, PRNG & realize trên FastGeoContext",
               "kind": "class",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng class thuộc nhóm config-context, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Quản lý vòng đời dựng hình theo khối lệnh: pushSetup/popSetup/withSetup, beginScope/endScope/withScope, setSeed/randomPoint và realize đa thực thể.",
+              "definition": "FastGeoContext giữ kho lưu trữ bất biến cục bộ, cho phép hoàn tác mọi thêm/sửa/xóa thực thể khi rời scope hoặc khôi phục cấu hình/PRNG.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -101,10 +101,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { FastGeoContext } from 'fastgeo';",
+                "signature": "class FastGeoContext<T> (pushSetup, popSetup, withSetup, beginScope, endScope, withScope, setSeed, randomPoint, realize)",
                 "parameters": []
               },
-              "exampleCode": "import { FastGeoContext, createPoint, createCircle } from 'fastgeo';\n\nconst store = new FastGeoContext({ locale: 'vi' });\nconst P = store.register(createPoint('P0', 2, 5));\nconst c = store.register(createCircle('C0', P, 3));\nreturn { keys: store.list(), hasC0: store.has('C0'), radius: c.radius };"
+              "exampleCode": "import { computeArea, createPoint, FastGeoContext } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst ws = new FastGeoContext({ locale: 'vi', seed: 101 });\nws.register(createPoint('Base', 0, 0));\nws.pushSetup({ tolerance: 1e-4, precision: 4 });\nws.beginScope({ restoreSetup: true, isolateSeed: true });\nconst c = ws.realize({ kind: 'circle', id: 'C', area: 9 * Math.PI, center: [1, 1] });\nws.popSetup();\nws.endScope(); // tự động thu hồi C và khôi phục trạng thái trước scope\n\nconst eqTri = ws.realize({ kind: 'triangle', id: 'Eq', equilateral: 4 });\nreturn {\n  workspaceIds: ws.list(),\n  circleRemovedAfterScope: !ws.has('C'),\n  restoredTolerance: ws.getSettings().tolerance,\n  equilateralArea: Number(computeArea(eqTri).value.toFixed(4)),\n  svg: renderSvg([eqTri, c]),\n};"
             },
             {
               "id": "fastgeo-getglobalsetup",
@@ -858,11 +858,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-createrealizedtriangle",
               "groupId": "fastgeo-data-special",
               "name": "createRealizedTriangle",
-              "title": "createRealizedTriangle (fastgeo)",
+              "title": "Hiện thực hóa tam giác từ các ràng buộc cạnh & góc (SSS, SAS, ASA/AAS)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-special, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Dựng TriangleEntity từ độ dài 3 cạnh (a, b, c) hoặc object cấu hình hỗ trợ SAS, ASA/AAS, tam giác đều, anchor, góc xoay (rad/deg) và hướng đỉnh (ccw/cw).",
+              "definition": "Hỗ trợ cả signature cổ điển createRealizedTriangle(id, a, b, c) và overload RealizeTriangleSpec với { sides | equilateral | b, c, angleA | a, angleB, angleC, unit, anchor, rotation, orientation }.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -871,10 +871,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createRealizedTriangle } from 'fastgeo';",
+                "signature": "createRealizedTriangle(id, a, b, c, opts?) | createRealizedTriangle(options: Omit<RealizeTriangleSpec, \"kind\" | \"register\">): TriangleEntity",
                 "parameters": []
               },
-              "exampleCode": "import { createRealizedTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createRealizedTriangle('T345', 3, 4, 5);\nreturn { sides: tri.sides, area: tri.area, svg: renderSvg([tri]) };"
+              "exampleCode": "import { computeArea, computeTriangleSides, createRealizedTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tSAS = createRealizedTriangle({ id: 'TSAS', b: 4, c: 3, angleA: 90, unit: 'deg' });\nconst tASA = createRealizedTriangle({\n  id: 'TASA',\n  a: 5,\n  angleB: 60,\n  angleC: 60,\n  unit: 'deg',\n  anchor: [5, 0],\n});\nreturn {\n  sasArea: computeArea(tSAS).value,\n  asaSides: computeTriangleSides(tASA).map((s) => Number(s.value.toFixed(3))),\n  svg: renderSvg([tSAS, tASA]),\n};"
             },
             {
               "id": "fastgeo-createsecant",
@@ -4235,6 +4235,138 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { RandomPointsSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RandomPointsSpec, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-realizecirclespec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizeCircleSpec",
+              "title": "RealizeCircleSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizeCircleSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizeCircleSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizeCircleSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-realizepointspec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizePointSpec",
+              "title": "RealizePointSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizePointSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizePointSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizePointSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-realizeregularpolygonspec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizeRegularPolygonSpec",
+              "title": "RealizeRegularPolygonSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizeRegularPolygonSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizeRegularPolygonSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizeRegularPolygonSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-realizespec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizeSpec",
+              "title": "RealizeSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizeSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizeSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizeSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-realizespherespec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizeSphereSpec",
+              "title": "RealizeSphereSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizeSphereSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizeSphereSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizeSphereSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-realizetrianglespec",
+              "groupId": "fastgeo-types-options",
+              "name": "RealizeTriangleSpec",
+              "title": "RealizeTriangleSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RealizeTriangleSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RealizeTriangleSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RealizeTriangleSpec, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-regularpolygonspec",
               "groupId": "fastgeo-types-options",
               "name": "RegularPolygonSpec",
@@ -4343,6 +4475,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { SceneOptions } from 'fastgeo/types';\n\nreturn { exported: typeof SceneOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-scopeoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "ScopeOptions",
+              "title": "ScopeOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ScopeOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ScopeOptions } from 'fastgeo/types';\n\nreturn { exported: typeof ScopeOptions, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-segmentratiomode",
@@ -4702,6 +4856,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { CirclePrimitive } from 'fastgeo/types';\n\nreturn { exported: typeof CirclePrimitive, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-configureglobalfn",
+              "groupId": "fastgeo-types-models-results",
+              "name": "ConfigureGlobalFn",
+              "title": "ConfigureGlobalFn (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ConfigureGlobalFn } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ConfigureGlobalFn } from 'fastgeo/types';\n\nreturn { exported: typeof ConfigureGlobalFn, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-conicentity",
