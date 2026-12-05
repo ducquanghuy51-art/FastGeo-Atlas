@@ -117,19 +117,19 @@
 
 | Lệnh / Biến thể `GeoCompute` | Mô tả phép biến đổi | Trạng thái `fastgeo` | Lệnh / Ghi chú trong `fastgeo` |
 | :--- | :--- | :---: | :--- |
-| `\GeoTranslation` (`type=translation`) | Phép tịnh tiến theo vectơ $(\Delta x, \Delta y, \Delta z?)$ | ✅ Đã có | `translate(entity, dx, dy, dz?)` hoặc `transformGeo` |
-| `\GeoPointReflect`, `\GeoReflection` (`type=reflect`) | Phép đối xứng qua điểm, đường thẳng 2D/3D, mặt phẳng, trục `{point, direction}` | ✅ Đã có | `reflect(entity, target)` hoặc `transformGeo` |
-| `\GeoHomothety` (`type=homothety`) | Phép vị tự tâm $O$, tỉ số $k$ (2D/3D) | ✅ Đã có | `homothety(entity, center, k)` hoặc `transformGeo` |
+| `\GeoTranslation` (`type=translation`) | Phép tịnh tiến theo vectơ $(\Delta x, \Delta y, \Delta z?)$ | ✅ Đã có | `translate(entity, dx, dy, dz?)` hoặc `translate(entity, vector)` (2D/3D, hỗ trợ `vector`, `plane`, `conic`) và `transformGeo(entity, { type: 'translate', vector \| dx, dy, dz? })` |
+| `\GeoPointReflect`, `\GeoReflection` (`type=reflect`) | Phép đối xứng qua điểm, đường thẳng 2D/3D, mặt phẳng, trục `{point, direction}` | ✅ Đã có | `reflect(entity, target)` (hỗ trợ điểm, đường, tam giác, cung, quạt, vectơ, mặt phẳng, cô-nic, đường tròn 3D) hoặc `transformGeo` |
+| `\GeoHomothety` (`type=homothety`) | Phép vị tự tâm $O$, tỉ số $k$ (2D/3D) | ✅ Đã có | `homothety(entity, center, k)` (hỗ trợ cả `arc`/`sector` kể cả $k < 0$, `vector`, `plane`, `conic`) hoặc `transformGeo` |
 | `\GeoHomothetyCenter` (`type=homothety-center`) | Tâm vị tự ngoài / trong của 2 đường tròn hoặc 2 mặt cầu | ✅ Đã có | `createSimilarityCenter(id, c1, c2, { kind: 'external' \| 'internal' })` |
 | `\GeoHarmonicConjugate` (`type=harmonic-conjugate`) | Điểm $D$ liên hợp điều hòa với $C$ qua $A, B$: $(A, B; C, D) = -1$ | ✅ Đã có | `createConjugatePoint(id, { a, b, c }, 'harmonic')` |
-| `\GeoPolarLine` (`type=polar`), `\GeoPolePoint` (`type=pole`) | Đường đối cực của điểm và điểm cực của đường thẳng qua đường tròn | ✅ Đã có | `createTheoremLine(id, { circle, point }, 'polar')`, `createConjugatePoint(id, { circle, line }, 'pole')` *(hiện hỗ trợ đường tròn 2D, chưa hỗ trợ mặt cầu 3D)* |
-| `\GeoRotation` (`type=rotation`) | Phép quay quanh tâm $O$ góc $\alpha$ | ⚠️ Có một phần / Gián tiếp | `rotate(entity, angleRad, center?)` đã hỗ trợ 2D; chưa có quay 3D quanh trục `axis=` |
-| `\GeoInversion` (`type=inversion`) | Phép nghịch đảo điểm, đường thẳng, đường tròn qua đường tròn $(O, R)$ | ⚠️ Có một phần / Gián tiếp | `invert(entity, circle)` đã hỗ trợ đầy đủ 2D; chưa hỗ trợ nghịch đảo 3D qua mặt cầu |
-| `\GeoGlideReflection` | Phép dời hình đối xứng trượt | ⚠️ Có một phần / Gián tiếp | Ghép `reflect` + `translate` |
-| `\GeoSpiral` (`type=spiral`) | Phép đồng dạng xoắn (vị tự quay) | ⚠️ Có một phần / Gián tiếp | Ghép `homothety` + `rotate`; chưa có hàm gộp 1 bước |
-| `angle-copy` | Quay điểm quanh đỉnh một góc bằng góc có hướng cho trước | ⚠️ Có một phần / Gián tiếp | Ghép `computeAngle` + `rotate` |
-| `\GeoSpiralCenter` (`type=spiral-center`) | Tâm đồng dạng thuận (Miquel / Spiral center) biến đoạn $AB$ thành đoạn $CD$ | ❌ Chưa có | Lưu ý: `createSimilarityCenter` hiện chỉ tìm tâm vị tự 2 đường tròn, không phải tâm đồng dạng xoắn của 2 đoạn |
-| `polar-triangle` | Dựng tam giác đối cực của tam giác qua đường tròn / mặt cầu | ❌ Chưa có | Có thể dựng gián tiếp bằng 3 đường `polar` + `intersectLines` |
+| `\GeoPolarLine` (`type=polar`), `\GeoPolePoint` (`type=pole`) | Đường/mặt phẳng đối cực của điểm và điểm cực của đường thẳng/mặt phẳng qua đường tròn, cô-nic, mặt cầu | ✅ Đã có | `createTheoremLine(id, { circle \| conic, point }, 'polar')`, `createPlane({ id, polarOf: { sphere, point } })`, `createConjugatePoint(id, { circle \| conic, line } \| { sphere, plane }, 'pole')` |
+| `\GeoRotation` (`type=rotation`) | Phép quay 2D quanh tâm $O$ góc $\alpha$ & quay 3D quanh trục `axis` (Rodrigues, `rad`/`deg`) | ✅ Đã có | `rotate(entity, angle, center \| LineEntity \| { point, direction } \| { center?, axis?, unit?: 'rad' \| 'deg' })` (hỗ trợ `plane`, `conic`, 3D `circle`, `arc`, `sector`, `vector`, `sphere`) hoặc `transformGeo` |
+| `\GeoInversion` (`type=inversion`) | Phép nghịch đảo 2D/3D qua đường tròn, mặt cầu hoặc `{ center, radius \| power }` (kể cả phương tích âm) | ✅ Đã có | `invert(entity, circle \| sphere \| { center, radius?, power? })` hỗ trợ `point` (2D/3D), `line` (2D/3D), `circle` (2D/3D), `plane`, `sphere` |
+| `\GeoGlideReflection` | Phép dời hình đối xứng trượt 2D/3D trong một bước | ✅ Đã có | `transformGeo(entity, { type: 'glide-reflection', axis, vector?, distance? })` (hỗ trợ trục 2D/3D, mặt phẳng, điểm) |
+| `\GeoSpiral` (`type=spiral`) | Phép đồng dạng xoắn (vị tự quay) 2D/3D trong một bước | ✅ Đã có | `transformGeo(entity, { type: 'spiral', center, ratio, angleRad \| angle, unit?, axis? })` |
+| `angle-copy` | Quay thực thể quanh đỉnh một góc bằng góc có hướng $\widehat{ABC}$ (2D & 3D) | ✅ Đã có | `transformGeo(entity, { type: 'angle-copy', between: [A, B, C], vertex?, sign?: 1 \| -1 })` |
+| `\GeoSpiralCenter` (`type=spiral-center`) | Tâm đồng dạng thuận (Miquel / Spiral center) biến đoạn $AB$ thành đoạn $CD$ | ✅ Đã có | `createSimilarityCenter(id, seg1, seg2)` / `createSimilarityCenter(id, A, B, C, D)` / `createSimilarityCenter(id, { a, b, c, d } \| { segment1, segment2 })` (2D & 3D đồng phẳng) |
+| `polar-triangle` | Dựng tam giác đối cực của tam giác qua đường tròn hoặc cô-nic | ✅ Đã có | `createTriangle({ id, polarOf: { triangle, wrt \| circle \| conic } })` |
 
 ---
 
@@ -209,21 +209,21 @@
 
 | Lệnh trong `GeoCompute` | Mô tả phép kiểm chứng / nhánh điều kiện | Trạng thái `fastgeo` | Lệnh / Ghi chú trong `fastgeo` |
 | :--- | :--- | :---: | :--- |
-| `\GeoIfDefined` | Kiểm tra đối tượng/thuộc tính tồn tại và hữu hạn | ✅ Đã có | `isDefined(value)` |
-| `\GeoIfType` | Kiểm tra kiểu thực thể | ✅ Đã có | `isType(entity, kind)` |
-| `\GeoIfCollinear`, `\GeoAssertCollinear` | Kiểm tra / định lượng thẳng hàng | ✅ Đã có | `isCollinear(A, B, C, tol?)`, `assertRelation('collinear', ...)` *(nhận 3 điểm; với $\ge 4$ điểm cần kiểm theo bộ ba)* |
-| `\GeoIfConcyclic`, `\GeoAssertConcyclic` | Kiểm tra / định lượng đồng viên | ✅ Đã có | `isConcyclic(A, B, C, D, tol?)`, `assertRelation('concyclic', ...)` |
-| `\GeoIfConcurrent`, `\GeoAssertConcurrent` | Kiểm tra / định lượng đồng quy 3 đường thẳng | ✅ Đã có | `isConcurrent(l1, l2, l3, tol?)`, `assertRelation('concurrent', ...)` |
-| `\GeoIfParallel`, `\GeoAssertParallel` | Kiểm tra song song (đường–đường, vectơ–vectơ, mặt–mặt, đường–mặt) | ✅ Đã có | `isParallel(a, b, tol?)`, `assertRelation('parallel', ...)` |
-| `\GeoIfPerpendicular`, `\GeoAssertOrthogonal` | Kiểm tra vuông góc (2D/3D) | ✅ Đã có | `isPerpendicular(a, b, tol?)`, `assertRelation('perpendicular', ...)` |
-| `\GeoIfTangent`, `\GeoAssertTangent` | Kiểm tra tiếp xúc (đường–tròn, tròn–tròn, đường–cô-nic, đường–cầu, mặt–cầu, cầu–cầu) | ✅ Đã có | `isTangent(a, b, tol?)`, `assertRelation('tangent', ...)` |
-| `\GeoIfInside`, `\GeoAssertInside` | Kiểm tra điểm nằm trong tam giác, hình tròn, mặt cầu, hình elip | ✅ Đã có | `isInside(point, region, tol?)`, `assertRelation('inside', ...)` *(chưa tách riêng cờ `strict=true` loại biên)* |
-| `\GeoAssertBetween` | Kiểm tra điểm $M$ nằm trên đoạn $AB$ | ✅ Đã có | `isPointOnSegment(M, A, B, tol?)` |
-| `\GeoAssertEqualDistances` | Kiểm tra hai khoảng cách bằng nhau | ⚠️ Có một phần / Gián tiếp | Dùng `assertRelation('equal', [d1, d2])` hoặc `checkValue(d1, d2)` |
-| `\GeoAssertPower`, `\GeoAssertEqualPower` | Kiểm tra phương tích điểm với đường tròn bằng giá trị hoặc bằng nhau | ⚠️ Có một phần / Gián tiếp | Dùng `checkValue(computePower(P, K), val)` hoặc `assertRelation('equal', [p1, p2])` |
-| `\GeoAssertMidpoint` | Kiểm tra $M$ là trung điểm $AB$ | ❌ Chưa có | Ghép `computeDistance` với $MA=MB$ và `isCollinear` hoặc `isPointOnSegment` |
-| `\GeoAssertBisector` | Kiểm tra tia/đường là phân giác của góc | ❌ Chưa có | Ghép so sánh `computeAngle` |
-| `\GeoAssertSupplementary` | Kiểm tra hai góc bù nhau ($\widehat{ABC} + \widehat{DEF} = 180^\circ$) | ❌ Chưa có | Dùng `checkValue(a1 + a2, Math.PI)` |
+| `\GeoIfDefined` | Kiểm tra đối tượng/thuộc tính tồn tại và hữu hạn | ✅ Đã có | `isDefined(value, prop?)` *(hỗ trợ thực thể, số, `MathValue`, `BigRat` và đường dẫn thuộc tính `prop`)* |
+| `\GeoIfType` | Kiểm tra kiểu thực thể | ✅ Đã có | `isType(entity, kind)` *(hỗ trợ `CoreEntityKind`, chuỗi `'a,b'`, mảng và phân loại `point2d/3d`, `line2d/3d`, `segment`, `circle2d/3d`, `vector2d/3d`, `ellipse/hyperbola/parabola`, `annulus`, `circular-segment`)* |
+| `\GeoIfCollinear`, `\GeoAssertCollinear` | Kiểm tra / định lượng thẳng hàng | ✅ Đã có | `isCollinear(...pts, tol?)` *(nhận mảng hoặc ≥ 3 điểm trong 2D & 3D)*, `assertRelation('collinear', pts, opts?)` |
+| `\GeoIfConcyclic`, `\GeoAssertConcyclic` | Kiểm tra / định lượng đồng viên | ✅ Đã có | `isConcyclic(...pts, tol?)` *(nhận mảng hoặc ≥ 4 điểm trong 2D & đồng phẳng 3D)*, `assertRelation('concyclic', pts, opts?)` |
+| `\GeoIfConcurrent`, `\GeoAssertConcurrent` | Kiểm tra / định lượng đồng quy ≥ 3 đường thẳng | ✅ Đã có | `isConcurrent(...lines, tol?)` *(nhận mảng hoặc ≥ 3 đường 2D & 3D, an toàn với đường trùng/chéo nhau)*, `assertRelation('concurrent', lines, opts?)` |
+| `\GeoIfParallel`, `\GeoAssertParallel` | Kiểm tra song song (đường–đường, vectơ–vectơ, mặt–mặt, đường–mặt) | ✅ Đã có | `isParallel(a, b, tol?)`, `assertRelation('parallel', entities, opts?)` *(kèm `residual` thực tế)* |
+| `\GeoIfPerpendicular`, `\GeoAssertOrthogonal` | Kiểm tra vuông góc (2D/3D) | ✅ Đã có | `isPerpendicular(a, b, tol?)`, `assertRelation('orthogonal' \| 'perpendicular', [a, b], opts?)` *(kèm `residual` thực tế)* |
+| `\GeoIfTangent`, `\GeoAssertTangent` | Kiểm tra tiếp xúc (đường–tròn, tròn–tròn, đường–cô-nic, đường–cầu, mặt–cầu, cầu–cầu) | ✅ Đã có | `isTangent(a, b, tol?)`, `assertRelation('tangent', [a, b], opts?)` *(kèm `residual` thực tế)* |
+| `\GeoIfInside`, `\GeoAssertInside` | Kiểm tra điểm nằm trong tam giác, hình tròn, mặt cầu, hình elip, đa giác 2D/3D | ✅ Đã có | `isInside(point, region, tol \| { tolerance?, strict? })`, `assertRelation('inside', [point, region], { strict?, tolerance? })` |
+| `\GeoAssertBetween` | Kiểm tra điểm $M$ nằm trên đoạn $AB$ | ✅ Đã có | `isPointOnSegment(M, A, B, tol \| { strict? })`, `isPointOnSegment(M, segLine, opts?)`, `assertRelation('between' \| 'on-segment', [M, A, B] \| [M, segLine], { strict?, tolerance? })` |
+| `\GeoAssertEqualDistances` | Kiểm tra các khoảng cách bằng nhau | ✅ Đã có | `assertRelation('equal-distances', [[A, B], [C, D]] \| [A, B, C, D] \| values, { tolerance?, relative? })`, `checkValue(a, b, { tolerance?, relative? })` |
+| `\GeoAssertPower`, `\GeoAssertEqualPower` | Kiểm tra phương tích điểm với đường tròn/mặt cầu bằng giá trị hoặc bằng nhau | ✅ Đã có | `assertRelation('power', [P, circleOrSphere, val])` & `assertRelation('equal-power', [P, C1, Q, C2] \| [[P, C1], [Q, C2]])` |
+| `\GeoAssertMidpoint` | Kiểm tra $M$ là trung điểm $AB$ | ✅ Đã có | `assertRelation('midpoint', [M, A, B] \| [M, segmentLine], opts?)` *(2D & 3D)* |
+| `\GeoAssertBisector` | Kiểm tra điểm/tia/đường là phân giác trong hoặc ngoài của góc | ✅ Đã có | `assertRelation('bisector', [P, A, B, C] \| [line, A, B, C] \| [bisLine, l1, l2], { external?, tolerance? })` *(2D & 3D)* |
+| `\GeoAssertSupplementary` | Kiểm tra hai góc bù nhau ($\widehat{ABC} + \widehat{DEF} = 180^\circ$) | ✅ Đã có | `assertRelation('supplementary', [A, B, C, D, E, F] \| [ang1, ang2], { unit?: 'rad' \| 'deg', tolerance? })` |
 
 ---
 
@@ -244,8 +244,10 @@
 ## XI. Tổng kết & Khoảng trống Ưu tiên Gợi ý cho `fastgeo`
 
 1. **Những mảng `fastgeo` đã phủ tốt hoặc vượt trội `GeoCompute`:**
+   - **Phép Biến hình Hình học & Hình học Xạ ảnh (Mục VI):** Đã phủ 100% phép tịnh tiến vectơ, quay 2D/3D quanh trục (`Rodrigues`, `rad`/`deg`), đối xứng & vị tự trên mọi thực thể (gồm `plane`, `conic`, `arc`, `sector`, `vector`, `circle` 3D), nghịch đảo 2D/3D (đường tròn, mặt cầu, phương tích âm `{ center, power }`), `spiral`, `glide-reflection`, `angle-copy`, tâm đồng dạng xoắn 2 đoạn 2D/3D (`createSimilarityCenter`), cực–đối cực trên cô-nic & mặt cầu (`polar`, `createPlane({ polarOf })`, `pole`), và tam giác đối cực (`createTriangle({ polarOf })`).
    - **Tính toán định lượng THCS, THPT & Trọng tâm Tính toán (Mục VIII):** Đã phủ 100% các phép đo không gian/phẳng và tính toán có hướng: diện tích có hướng (`{ signed: true, normal? }` trên `computeArea`/`computePolygonArea` & `signedArea`), thể tích tứ diện có hướng, góc định hướng & đơn vị độ/radian (`computeAngle`), tỉ số đơn & tỉ số kép (`computeSegmentRatio(..., { mode: 'cross-ratio' | 'simple-ratio' })`), tọa độ tỷ cự 3D (`toBarycentric`), phương tích mặt cầu, biểu thức `evalExpr` truy cập `id.attr`, truy xuất `getValue(..., { strict, unit, format, parenthesized })`, định dạng `formatGeo(..., { format: 'dec'|'frac'|'surd'|'raw' })`, và bộ giải đa năng `solveGeo`.
+   - **Điều kiện Logic, Quan hệ Hình học & Kiểm chứng Định lý (Mục IX):** Đã phủ 100% qua các predicate chuẩn (`isDefined(val, prop?)`, `isType` đa kiểu/2D-3D, `isCollinear`/`isConcyclic`/`isConcurrent` đa điểm/đa đường 2D & 3D, `isInside`/`isPointOnSegment` hỗ trợ `strict` và đa giác 2D/3D, `checkValue` hỗ trợ `relative`) cùng `assertRelation` trả về `residual` thực tế cho tất cả 17 quan hệ (`collinear`, `concyclic`, `concurrent`, `parallel`, `perpendicular`, `orthogonal`, `tangent`, `inside`, `between`, `on-segment`, `midpoint`, `equal`, `equal-distances`, `power`, `equal-power`, `bisector`, `supplementary`).
    - **Điểm, Đường thẳng & Đường tròn Olympic cốt lõi (Mục VII):** Đã hoàn thiện đầy đủ các tâm tam giác & điểm đặc biệt (`taylor`, `isodynamic-1/2`, `terquem`, `musselman`, `johnson`, `poncelet`, `perspectiveCenter`, `parallelogram`), đường thẳng định lý (`trilinear-polar`, `isogonal-line`, `splitter`, `cleaver`, `external-bisector-axis`), đường tròn (`terquem-circle`, `coaxial`), đoạn vuông góc chung 3D (`common-perpendicular`), và sinh điểm ngẫu nhiên có hạt giống (`computeLocusSamples`, `createPoint({ random })`).
-2. **Những nhóm lệnh Dựng hình & Kiểm chứng còn lại trong `GeoCompute` mà `fastgeo` chưa phủ hết:**
-   - **Mục VI — Xạ ảnh & Nghịch đảo mở rộng:** cực–đối cực trên cô-nic, tâm xoắn cho 2 đoạn thẳng (`createSpiralCenter`), dựng hình bằng phép quay/vị tự/nghịch đảo trên mọi thực thể đặc thù.
-   - **Mục IX — Assertion bổ sung:** các helper kiểm định nhanh (`midpoint`, `bisector`, `supplementary`).
+2. **Những nhóm lệnh còn lại (Mục X — Workspace stack/scope):**
+   - Trong môi trường JavaScript/TypeScript của `fastgeo`, người dùng chủ động quản lý phạm vi bằng `createContext()` hoặc `ctx.clone()` thay cho các macro stack `\GeoSetupPush`/`\GeoScopeBegin` của LaTeX.
+

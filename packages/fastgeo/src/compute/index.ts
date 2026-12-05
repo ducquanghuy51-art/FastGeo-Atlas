@@ -35,9 +35,11 @@ import type {
   AngleUnit,
   ArcEntity,
   AreaOptions,
+  AssertRelationOptions,
   AssertResult,
   BigRat,
   BitangentBranch,
+  CheckValueOptions,
   CircleEntity,
   ComputeAngleOptions,
   ConicEntity,
@@ -48,6 +50,7 @@ import type {
   GeoSolveSpec,
   GetValueOptions,
   Identifier,
+  InsideOptions,
   IntersectionDomain,
   IntersectionSelector,
   LineEntity,
@@ -63,6 +66,7 @@ import type {
   RandomPointsSpec,
   RegularPolygonMetrics,
   RegularPolygonSpec,
+  RelationKind,
   RightTriangleInput,
   RightTriangleMetrics,
   SectorEntity,
@@ -100,6 +104,15 @@ function isEntityKind<T extends GeoEntity>(val: unknown, kind: T['kind']): val i
 
 function isPointInput(val: unknown): val is PointInput {
   return Array.isArray(val) || isEntityKind<PointEntity>(val, 'point');
+}
+
+function isPointLike(val: unknown): val is PointInput {
+  return (
+    isEntityKind<PointEntity>(val, 'point') ||
+    (Array.isArray(val) &&
+      (val.length === 2 || val.length === 3) &&
+      val.every((c) => typeof c === 'number'))
+  );
 }
 
 // ============================================================================
@@ -1444,19 +1457,86 @@ export function computePointToSegmentDistance(
   return toMathValue(closestOnSegment(P, A, B).dist);
 }
 
-/** True if `point` lies on the finite segment `ab` within `tolerance` (default 1e-9). */
+function parseInsideToleranceOptions(
+  toleranceOrOptions: number | InsideOptions | undefined,
+  op: string,
+): { readonly tol: number; readonly strict: boolean } {
+  if (toleranceOrOptions === undefined) {
+    return { tol: DEFAULT_TOLERANCE, strict: false };
+  }
+  if (typeof toleranceOrOptions === 'number') {
+    const tol = validateFinite(toleranceOrOptions, op, 'tolerance');
+    if (tol < 0) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
+    }
+    return { tol, strict: false };
+  }
+  assertPlainObject(toleranceOrOptions, op);
+  rejectUnknownKeys(toleranceOrOptions, ['tolerance', 'strict'], op);
+  const tol =
+    toleranceOrOptions.tolerance !== undefined
+      ? validateFinite(toleranceOrOptions.tolerance, op, 'tolerance')
+      : DEFAULT_TOLERANCE;
+  if (tol < 0) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
+  }
+  return { tol, strict: Boolean(toleranceOrOptions.strict) };
+}
+
+function pointOnSegmentCheck(
+  P: PointEntity,
+  A: PointEntity,
+  B: PointEntity,
+  tol: number,
+  strict: boolean,
+): { readonly passed: boolean; readonly residual: number } {
+  const { dist } = closestOnSegment(P, A, B);
+  if (!strict) {
+    return { passed: dist <= tol, residual: dist };
+  }
+  const dA = Math.hypot(P.x - A.x, P.y - A.y, (P.z ?? 0) - (A.z ?? 0));
+  const dB = Math.hypot(P.x - B.x, P.y - B.y, (P.z ?? 0) - (B.z ?? 0));
+  const minEnd = Math.min(dA, dB);
+  const passed = dist <= tol && minEnd > tol;
+  const residual = passed ? dist : minEnd <= tol ? Math.max(dist, tol - minEnd + EPSILON) : dist;
+  return { passed, residual };
+}
+
+/** True if `point` lies on the finite segment `ab` (or `segmentLine`) within `tolerance` (default 1e-9). Supports `{ tolerance, strict }`. */
+export function isPointOnSegment(
+  point: PointInput,
+  segmentLine: LineEntity,
+  toleranceOrOptions?: number | InsideOptions,
+): boolean;
 export function isPointOnSegment(
   point: PointInput,
   a: PointInput,
   b: PointInput,
-  tolerance: number = DEFAULT_TOLERANCE,
+  toleranceOrOptions?: number | InsideOptions,
+): boolean;
+export function isPointOnSegment(
+  point: PointInput,
+  aOrSegment: PointInput | LineEntity,
+  bOrOptions?: PointInput | number | InsideOptions,
+  toleranceOrOptions: number | InsideOptions = DEFAULT_TOLERANCE,
 ): boolean {
   const op = 'isPointOnSegment';
-  validateFinite(tolerance, op, 'tolerance');
   const P = asPoint(point, op, 'point');
-  const A = asPoint(a, op, 'a');
-  const B = asPoint(b, op, 'b');
-  return closestOnSegment(P, A, B).dist <= tolerance;
+  if (isEntityKind<LineEntity>(aOrSegment, 'line')) {
+    const tolOpt =
+      bOrOptions !== undefined && !isPointLike(bOrOptions)
+        ? (bOrOptions as number | InsideOptions)
+        : toleranceOrOptions;
+    const { tol, strict } = parseInsideToleranceOptions(tolOpt, op);
+    return pointOnSegmentCheck(P, aOrSegment.p1, aOrSegment.p2, tol, strict).passed;
+  }
+  const { tol, strict } = parseInsideToleranceOptions(toleranceOrOptions, op);
+  const A = asPoint(aOrSegment, op, 'a');
+  if (bOrOptions === undefined) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'isPointOnSegment requires second endpoint b.');
+  }
+  const B = asPoint(bOrOptions as PointInput, op, 'b');
+  return pointOnSegmentCheck(P, A, B, tol, strict).passed;
 }
 
 function normalizedSectorAngle(entity: ArcEntity | SectorEntity): number {
@@ -6982,107 +7062,627 @@ export function solveOptimization(
 }
 
 // ============================================================================
-// 3c: 11 Predicates & Theorem Assertions
+// 3c: 11 Predicates & Theorem Assertions (Section IX complete)
 // ============================================================================
 
+export type { RelationKind } from '../types/index.js';
+
+function isPointListArg(val: unknown): val is readonly PointInput[] {
+  return Array.isArray(val) && (val.length === 0 || typeof val[0] !== 'number');
+}
+
+function allEntityNumbersFinite(val: unknown, depth = 0): boolean {
+  if (depth > 3 || val === null || val === undefined) return true;
+  if (typeof val === 'number') return Number.isFinite(val);
+  if (Array.isArray(val)) {
+    return val.every((item) => allEntityNumbersFinite(item, depth + 1));
+  }
+  if (typeof val === 'object') {
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (k === 'meta') continue;
+      if (!allEntityNumbersFinite(v, depth + 1)) return false;
+    }
+  }
+  return true;
+}
+
+function collinearPointsResidual(pts: readonly PointEntity[]): number {
+  if (pts.length < 2) return 0;
+  let A = pts[0]!;
+  let B = pts[1]!;
+  let dx = B.x - A.x;
+  let dy = B.y - A.y;
+  let dz = (B.z ?? 0) - (A.z ?? 0);
+  let abLen = Math.hypot(dx, dy, dz);
+
+  if (abLen <= EPSILON) {
+    let bestLen = 0;
+    for (let i = 0; i < pts.length; i += 1) {
+      for (let j = i + 1; j < pts.length; j += 1) {
+        const pi = pts[i]!;
+        const pj = pts[j]!;
+        const d = Math.hypot(pj.x - pi.x, pj.y - pi.y, (pj.z ?? 0) - (pi.z ?? 0));
+        if (d > bestLen) {
+          bestLen = d;
+          A = pi;
+          B = pj;
+        }
+      }
+    }
+    if (bestLen <= EPSILON) return 0;
+    dx = B.x - A.x;
+    dy = B.y - A.y;
+    dz = (B.z ?? 0) - (A.z ?? 0);
+    abLen = bestLen;
+  }
+
+  const ux = dx / abLen;
+  const uy = dy / abLen;
+  const uz = dz / abLen;
+  let maxDist = 0;
+  for (const P of pts) {
+    const ap: readonly [number, number, number] = [
+      P.x - A.x,
+      P.y - A.y,
+      (P.z ?? 0) - (A.z ?? 0),
+    ];
+    const c = cross3(ap, [ux, uy, uz]);
+    const d = Math.hypot(c[0], c[1], c[2]);
+    if (d > maxDist) maxDist = d;
+  }
+  return maxDist;
+}
+
+function collectVariadicPoints(
+  first: PointInput | readonly PointInput[],
+  second: PointInput | number | undefined,
+  third: PointInput | undefined,
+  rest: readonly (PointInput | number)[],
+  op: string,
+): { readonly points: readonly PointEntity[]; readonly tol: number } {
+  if (isPointListArg(first)) {
+    if (third !== undefined || rest.length > 0) {
+      throw new FastGeoError(
+        FASTGEO_ERROR_CODES.INVALID_INPUT,
+        op,
+        `Unexpected extra arguments after points array in ${op}.`,
+      );
+    }
+    const tol = second !== undefined ? validateFinite(second, op, 'tolerance') : DEFAULT_TOLERANCE;
+    if (first.length < 3) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, `${op} requires at least 3 points.`);
+    }
+    return { points: first.map((p, i) => asPoint(p, op, `p${i + 1}`)), tol };
+  }
+
+  const rawPoints: PointInput[] = [first];
+  if (second === undefined || typeof second === 'number' || third === undefined) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, `${op} requires at least 3 points.`);
+  }
+  rawPoints.push(second, third);
+
+  let tol = DEFAULT_TOLERANCE;
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i]!;
+    if (typeof arg === 'number') {
+      if (i !== rest.length - 1) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          `tolerance must be the last argument in ${op}.`,
+        );
+      }
+      tol = validateFinite(arg, op, 'tolerance');
+    } else {
+      rawPoints.push(arg);
+    }
+  }
+  return { points: rawPoints.map((p, i) => asPoint(p, op, `p${i + 1}`)), tol };
+}
+
+export function isCollinear(points: readonly PointInput[], tolerance?: number): boolean;
 export function isCollinear(
   p1: PointInput,
   p2: PointInput,
   p3: PointInput,
-  tolerance = DEFAULT_TOLERANCE,
+  ...rest: readonly (PointInput | number)[]
+): boolean;
+export function isCollinear(
+  p1: PointInput | readonly PointInput[],
+  p2?: PointInput | number,
+  p3?: PointInput,
+  ...rest: readonly (PointInput | number)[]
 ): boolean {
   const op = 'isCollinear';
-  const tol = validateFinite(tolerance, op, 'tolerance');
-  const a = asPoint(p1, op, 'p1');
-  const b = asPoint(p2, op, 'p2');
-  const c = asPoint(p3, op, 'p3');
-  const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-  const scale = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y), Math.hypot(c.x - a.x, c.y - a.y));
-  return area2 <= tol * scale;
+  const { points, tol } = collectVariadicPoints(p1, p2, p3, rest, op);
+  return collinearPointsResidual(points) <= tol;
 }
 
+function linePointDistance3D(P: readonly [number, number, number], line: LineEntity, op: string): number {
+  if (isLine3D(line)) {
+    const u = lineDirection3D(line, op);
+    const ap: readonly [number, number, number] = [
+      P[0] - line.p1.x,
+      P[1] - line.p1.y,
+      P[2] - (line.p1.z ?? 0),
+    ];
+    const c = cross3(ap, u);
+    return Math.hypot(c[0], c[1], c[2]);
+  }
+  const d2 = Math.abs(line.a * P[0] + line.b * P[1] + line.c);
+  return Math.hypot(d2, P[2]);
+}
+
+function concurrentLinesResidual(lines: readonly LineEntity[], op: string): number {
+  if (lines.length < 3) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Concurrency check requires at least 3 lines.');
+  }
+  const any3D = lines.some((l) => isLine3D(l));
+  const dirs = lines.map((l) => lineDirection3D(l, op));
+
+  let bestI = 0;
+  let bestJ = 1;
+  let bestCross = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const c = cross3(dirs[i]!, dirs[j]!);
+      const cn = Math.hypot(c[0], c[1], c[2]);
+      if (cn > bestCross) {
+        bestCross = cn;
+        bestI = i;
+        bestJ = j;
+      }
+    }
+  }
+
+  // All lines parallel: concurrent only if all are coincident
+  if (bestCross <= EPSILON) {
+    const baseP: readonly [number, number, number] = [
+      lines[0]!.p1.x,
+      lines[0]!.p1.y,
+      lines[0]!.p1.z ?? 0,
+    ];
+    let maxDist = 0;
+    for (let i = 1; i < lines.length; i += 1) {
+      const d = linePointDistance3D(baseP, lines[i]!, op);
+      if (d > maxDist) maxDist = d;
+    }
+    return maxDist;
+  }
+
+  const l1 = lines[bestI]!;
+  const l2 = lines[bestJ]!;
+
+  let pt: readonly [number, number, number];
+  let pairGap = 0;
+  if (!any3D) {
+    const det = l1.a * l2.b - l1.b * l2.a;
+    if (Math.abs(det) <= EPSILON) return Infinity;
+    const x = (l1.b * l2.c - l2.b * l1.c) / det;
+    const y = (l2.a * l1.c - l1.a * l2.c) / det;
+    pt = [x, y, 0];
+  } else {
+    const u1 = dirs[bestI]!;
+    const u2 = dirs[bestJ]!;
+    const w0: readonly [number, number, number] = [
+      l1.p1.x - l2.p1.x,
+      l1.p1.y - l2.p1.y,
+      (l1.p1.z ?? 0) - (l2.p1.z ?? 0),
+    ];
+    const b = dot3(u1, u2);
+    const d1 = dot3(u1, w0);
+    const d2 = dot3(u2, w0);
+    const denom = 1 - b * b;
+    if (Math.abs(denom) <= EPSILON) return Infinity;
+    const s = (b * d2 - d1) / denom;
+    const t = (d2 - b * d1) / denom;
+    const H1: readonly [number, number, number] = [
+      l1.p1.x + s * u1[0],
+      l1.p1.y + s * u1[1],
+      (l1.p1.z ?? 0) + s * u1[2],
+    ];
+    const H2: readonly [number, number, number] = [
+      l2.p1.x + t * u2[0],
+      l2.p1.y + t * u2[1],
+      (l2.p1.z ?? 0) + t * u2[2],
+    ];
+    pairGap = Math.hypot(H1[0] - H2[0], H1[1] - H2[1], H1[2] - H2[2]);
+    pt = [(H1[0] + H2[0]) / 2, (H1[1] + H2[1]) / 2, (H1[2] + H2[2]) / 2];
+  }
+
+  let maxDist = pairGap;
+  for (const line of lines) {
+    const d = linePointDistance3D(pt, line, op);
+    if (d > maxDist) maxDist = d;
+  }
+  return maxDist;
+}
+
+export function isConcurrent(lines: readonly LineEntity[], tolerance?: number): boolean;
 export function isConcurrent(
   l1: LineEntity,
   l2: LineEntity,
   l3: LineEntity,
-  tolerance = DEFAULT_TOLERANCE,
+  ...rest: readonly (LineEntity | number)[]
+): boolean;
+export function isConcurrent(
+  l1: LineEntity | readonly LineEntity[],
+  l2?: LineEntity | number,
+  l3?: LineEntity,
+  ...rest: readonly (LineEntity | number)[]
 ): boolean {
   const op = 'isConcurrent';
-  validateEntityKind(l1, ['line'], op);
-  validateEntityKind(l2, ['line'], op);
-  validateEntityKind(l3, ['line'], op);
-  const tol = validateFinite(tolerance, op, 'tolerance');
-  const det =
-    l1.a * (l2.b * l3.c - l2.c * l3.b) -
-    l1.b * (l2.a * l3.c - l2.c * l3.a) +
-    l1.c * (l2.a * l3.b - l2.b * l3.a);
-  return Math.abs(det) <= tol;
+  let lines: LineEntity[];
+  let tol = DEFAULT_TOLERANCE;
+  if (Array.isArray(l1)) {
+    if (l3 !== undefined || rest.length > 0) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Unexpected extra arguments after lines array.');
+    }
+    if (l2 !== undefined) {
+      tol = validateFinite(l2, op, 'tolerance');
+    }
+    lines = [...l1];
+  } else {
+    if (l2 === undefined || typeof l2 === 'number' || l3 === undefined) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'isConcurrent requires at least 3 lines.');
+    }
+    lines = [l1 as LineEntity, l2, l3];
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i]!;
+      if (typeof arg === 'number') {
+        if (i !== rest.length - 1) {
+          throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be the last argument.');
+        }
+        tol = validateFinite(arg, op, 'tolerance');
+      } else {
+        lines.push(arg);
+      }
+    }
+  }
+  for (const line of lines) {
+    validateEntityKind(line, ['line'], op);
+  }
+  return concurrentLinesResidual(lines, op) <= tol;
 }
 
+function concyclicPointsResidual(pts: readonly PointEntity[]): number {
+  if (pts.length < 4) return 0;
+
+  // Find best non-collinear triple (maximizing triangle cross-product magnitude)
+  let bestArea2 = 0;
+  let bestA = pts[0]!;
+  let bestB = pts[1]!;
+  let bestC = pts[2]!;
+  let bestNormal: readonly [number, number, number] = [0, 0, 1];
+
+  for (let i = 0; i < pts.length; i += 1) {
+    for (let j = i + 1; j < pts.length; j += 1) {
+      for (let k = j + 1; k < pts.length; k += 1) {
+        const A = pts[i]!;
+        const B = pts[j]!;
+        const C = pts[k]!;
+        const ab: readonly [number, number, number] = [B.x - A.x, B.y - A.y, (B.z ?? 0) - (A.z ?? 0)];
+        const ac: readonly [number, number, number] = [C.x - A.x, C.y - A.y, (C.z ?? 0) - (A.z ?? 0)];
+        const cr = cross3(ab, ac);
+        const area2 = Math.hypot(cr[0], cr[1], cr[2]);
+        if (area2 > bestArea2) {
+          bestArea2 = area2;
+          bestA = A;
+          bestB = B;
+          bestC = C;
+          bestNormal = cr;
+        }
+      }
+    }
+  }
+
+  if (bestArea2 <= EPSILON) {
+    // Check if <= 2 distinct points (degenerate circle exists) vs >= 3 distinct collinear points (no circle)
+    const distinct: PointEntity[] = [];
+    for (const p of pts) {
+      if (!distinct.some((q) => Math.hypot(p.x - q.x, p.y - q.y, (p.z ?? 0) - (q.z ?? 0)) <= EPSILON)) {
+        distinct.push(p);
+      }
+    }
+    return distinct.length <= 2 ? 0 : Infinity;
+  }
+
+  const u: readonly [number, number, number] = [
+    bestB.x - bestA.x,
+    bestB.y - bestA.y,
+    (bestB.z ?? 0) - (bestA.z ?? 0),
+  ];
+  const v: readonly [number, number, number] = [
+    bestC.x - bestA.x,
+    bestC.y - bestA.y,
+    (bestC.z ?? 0) - (bestA.z ?? 0),
+  ];
+  const n2 = dot3(bestNormal, bestNormal);
+  const u2 = dot3(u, u);
+  const v2 = dot3(v, v);
+  const vCrossN = cross3(v, bestNormal);
+  const nCrossU = cross3(bestNormal, u);
+  const denom = 2 * n2;
+  const ox = bestA.x + (u2 * vCrossN[0] + v2 * nCrossU[0]) / denom;
+  const oy = bestA.y + (u2 * vCrossN[1] + v2 * nCrossU[1]) / denom;
+  const oz = (bestA.z ?? 0) + (u2 * vCrossN[2] + v2 * nCrossU[2]) / denom;
+  const R = Math.hypot(ox - bestA.x, oy - bestA.y, oz - (bestA.z ?? 0));
+  const nLen = Math.sqrt(n2);
+  const nUnit: readonly [number, number, number] = [
+    bestNormal[0] / nLen,
+    bestNormal[1] / nLen,
+    bestNormal[2] / nLen,
+  ];
+
+  let maxResidual = 0;
+  for (const p of pts) {
+    const pz = p.z ?? 0;
+    const planeDist = Math.abs(
+      (p.x - bestA.x) * nUnit[0] + (p.y - bestA.y) * nUnit[1] + (pz - (bestA.z ?? 0)) * nUnit[2],
+    );
+    const radErr = Math.abs(Math.hypot(p.x - ox, p.y - oy, pz - oz) - R);
+    const err = Math.hypot(planeDist, radErr);
+    if (err > maxResidual) maxResidual = err;
+  }
+  return maxResidual;
+}
+
+export function isConcyclic(points: readonly PointInput[], tolerance?: number): boolean;
 export function isConcyclic(
   p1: PointInput,
   p2: PointInput,
   p3: PointInput,
   p4: PointInput,
-  tolerance = DEFAULT_TOLERANCE,
+  ...rest: readonly (PointInput | number)[]
+): boolean;
+export function isConcyclic(
+  p1: PointInput | readonly PointInput[],
+  p2?: PointInput | number,
+  p3?: PointInput,
+  p4?: PointInput,
+  ...rest: readonly (PointInput | number)[]
 ): boolean {
   const op = 'isConcyclic';
-  const tol = validateFinite(tolerance, op, 'tolerance');
-  const pts = [
-    asPoint(p1, op, 'p1'),
-    asPoint(p2, op, 'p2'),
-    asPoint(p3, op, 'p3'),
-    asPoint(p4, op, 'p4'),
-  ] as const;
-  // 4x4 determinant [x, y, x^2+y^2, 1] via expansion
-  const m = pts.map((p) => [p.x, p.y, p.x * p.x + p.y * p.y, 1] as const);
-  const det3 = (
-    r0: readonly [number, number, number],
-    r1: readonly [number, number, number],
-    r2: readonly [number, number, number],
-  ): number =>
-    r0[0] * (r1[1] * r2[2] - r1[2] * r2[1]) -
-    r0[1] * (r1[0] * r2[2] - r1[2] * r2[0]) +
-    r0[2] * (r1[0] * r2[1] - r1[1] * r2[0]);
-  const d0 = m[0]![0] * det3([m[1]![1], m[1]![2], m[1]![3]], [m[2]![1], m[2]![2], m[2]![3]], [m[3]![1], m[3]![2], m[3]![3]]);
-  const d1 = m[0]![1] * det3([m[1]![0], m[1]![2], m[1]![3]], [m[2]![0], m[2]![2], m[2]![3]], [m[3]![0], m[3]![2], m[3]![3]]);
-  const d2 = m[0]![2] * det3([m[1]![0], m[1]![1], m[1]![3]], [m[2]![0], m[2]![1], m[2]![3]], [m[3]![0], m[3]![1], m[3]![3]]);
-  const d3 = m[0]![3] * det3([m[1]![0], m[1]![1], m[1]![2]], [m[2]![0], m[2]![1], m[2]![2]], [m[3]![0], m[3]![1], m[3]![2]]);
-  const det = d0 - d1 + d2 - d3;
-  return Math.abs(det) <= tol * 100;
+  let points: PointEntity[];
+  let tol = DEFAULT_TOLERANCE;
+  if (isPointListArg(p1)) {
+    if (p3 !== undefined || p4 !== undefined || rest.length > 0) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Unexpected extra arguments after points array.');
+    }
+    if (p2 !== undefined) tol = validateFinite(p2, op, 'tolerance');
+    if (p1.length < 4) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'isConcyclic requires at least 4 points.');
+    }
+    points = p1.map((p, i) => asPoint(p, op, `p${i + 1}`));
+  } else {
+    if (p2 === undefined || typeof p2 === 'number' || p3 === undefined || p4 === undefined) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'isConcyclic requires at least 4 points.');
+    }
+    const raw: PointInput[] = [p1, p2, p3, p4];
+    for (let i = 0; i < rest.length; i += 1) {
+      const arg = rest[i]!;
+      if (typeof arg === 'number') {
+        if (i !== rest.length - 1) {
+          throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be the last argument.');
+        }
+        tol = validateFinite(arg, op, 'tolerance');
+      } else {
+        raw.push(arg);
+      }
+    }
+    points = raw.map((p, i) => asPoint(p, op, `p${i + 1}`));
+  }
+  return concyclicPointsResidual(points) <= tol;
 }
 
-export function isDefined(value: unknown): boolean {
+export function isDefined(value: unknown, prop?: string): boolean {
+  if (prop !== undefined) {
+    if (typeof prop !== 'string' || prop.length === 0) return false;
+    if (value !== null && typeof value === 'object' && 'kind' in value) {
+      try {
+        const mv = getValue(value as GeoEntity, prop, { strict: false });
+        return mv.value !== null && Number.isFinite(mv.value);
+      } catch {
+        return false;
+      }
+    }
+    if (value !== null && typeof value === 'object' && prop in value) {
+      return isDefined((value as Record<string, unknown>)[prop]);
+    }
+    return false;
+  }
   if (value === null || value === undefined) return false;
   if (typeof value === 'number') return Number.isFinite(value);
-  if (typeof value === 'object' && 'value' in value) {
-    const v = (value as { value: unknown }).value;
-    return typeof v === 'number' && Number.isFinite(v);
+  if (typeof value === 'object') {
+    if ('num' in value && 'den' in value) {
+      const r = value as { num: unknown; den: unknown };
+      if (typeof r.num === 'bigint' && typeof r.den === 'bigint') return r.den !== 0n;
+      if (typeof r.num === 'number' && typeof r.den === 'number') {
+        return Number.isFinite(r.num) && Number.isFinite(r.den) && r.den !== 0;
+      }
+      return false;
+    }
+    if ('value' in value) {
+      const v = (value as { value: unknown }).value;
+      return typeof v === 'number' && Number.isFinite(v);
+    }
   }
-  return getTypeOf(value) !== 'unknown';
+  return getTypeOf(value) !== 'unknown' && allEntityNumbersFinite(value);
 }
 
-export function isInside(
-  point: PointInput,
-  region: CircleEntity | TriangleEntity | SphereEntity | ConicEntity,
-  tolerance = DEFAULT_TOLERANCE,
-): boolean {
-  const op = 'isInside';
-  const tol = validateFinite(tolerance, op, 'tolerance');
-  const P = asPoint(point, op, 'point');
+function pointToTrianglePlaneDistance(P: PointEntity, tri: TriangleEntity): number {
+  const [A, B, C] = tri.vertices;
+  if (
+    A.z === undefined &&
+    B.z === undefined &&
+    C.z === undefined &&
+    P.z === undefined
+  ) {
+    return 0;
+  }
+  const ab: readonly [number, number, number] = [B.x - A.x, B.y - A.y, (B.z ?? 0) - (A.z ?? 0)];
+  const ac: readonly [number, number, number] = [C.x - A.x, C.y - A.y, (C.z ?? 0) - (A.z ?? 0)];
+  const n = cross3(ab, ac);
+  const nLen = Math.hypot(n[0], n[1], n[2]);
+  if (nLen <= EPSILON) return 0;
+  return Math.abs(
+    ((P.x - A.x) * n[0] + (P.y - A.y) * n[1] + ((P.z ?? 0) - (A.z ?? 0)) * n[2]) / nLen,
+  );
+}
+
+function pointInPolygon2DCheck(
+  P: PointEntity,
+  poly: readonly PointEntity[],
+  tol: number,
+  strict: boolean,
+): { readonly passed: boolean; readonly residual: number } {
+  // Support planar 3D polygons by projecting onto local 2D frame if any vertex has z
+  const hasZ = P.z !== undefined || poly.some((v) => v.z !== undefined);
+  let px = P.x;
+  let py = P.y;
+  let planeDist = 0;
+  let pts2: Array<readonly [number, number]>;
+
+  if (hasZ) {
+    const v0 = poly[0]!;
+    let e1: readonly [number, number, number] | null = null;
+    let normal: readonly [number, number, number] | null = null;
+    for (let i = 1; i < poly.length && !normal; i += 1) {
+      const vi = poly[i]!;
+      const a: readonly [number, number, number] = [vi.x - v0.x, vi.y - v0.y, (vi.z ?? 0) - (v0.z ?? 0)];
+      const alen = Math.hypot(a[0], a[1], a[2]);
+      if (alen <= EPSILON) continue;
+      for (let j = i + 1; j < poly.length; j += 1) {
+        const vj = poly[j]!;
+        const b: readonly [number, number, number] = [vj.x - v0.x, vj.y - v0.y, (vj.z ?? 0) - (v0.z ?? 0)];
+        const cr = cross3(a, b);
+        const clen = Math.hypot(cr[0], cr[1], cr[2]);
+        if (clen > EPSILON) {
+          e1 = [a[0] / alen, a[1] / alen, a[2] / alen];
+          normal = [cr[0] / clen, cr[1] / clen, cr[2] / clen];
+          break;
+        }
+      }
+    }
+    if (!e1 || !normal) {
+      // Degenerate polygon
+      let minDist = Infinity;
+      for (let i = 0; i < poly.length; i += 1) {
+        const d = closestOnSegment(P, poly[i]!, poly[(i + 1) % poly.length]!).dist;
+        if (d < minDist) minDist = d;
+      }
+      const passed = !strict && minDist <= tol;
+      return { passed, residual: passed ? 0 : minDist };
+    }
+    const e2 = cross3(normal, e1);
+    const project2 = (pt: PointEntity): readonly [number, number] => {
+      const dx = pt.x - v0.x;
+      const dy = pt.y - v0.y;
+      const dz = (pt.z ?? 0) - (v0.z ?? 0);
+      return [dx * e1![0] + dy * e1![1] + dz * e1![2], dx * e2[0] + dy * e2[1] + dz * e2[2]];
+    };
+    planeDist = Math.abs(
+      (P.x - v0.x) * normal[0] + (P.y - v0.y) * normal[1] + ((P.z ?? 0) - (v0.z ?? 0)) * normal[2],
+    );
+    const p2 = project2(P);
+    px = p2[0];
+    py = p2[1];
+    pts2 = poly.map(project2);
+  } else {
+    pts2 = poly.map((v) => [v.x, v.y] as const);
+  }
+
+  let minEdgeDist = Infinity;
+  let inside = false;
+  for (let i = 0, j = pts2.length - 1; i < pts2.length; j = i, i += 1) {
+    const [xi, yi] = pts2[i]!;
+    const [xj, yj] = pts2[j]!;
+    const edgeDx = xi - xj;
+    const edgeDy = yi - yj;
+    const lenSq = edgeDx * edgeDx + edgeDy * edgeDy;
+    const t = lenSq <= 0 ? 0 : Math.max(0, Math.min(1, ((px - xj) * edgeDx + (py - yj) * edgeDy) / lenSq));
+    const ed = Math.hypot(px - (xj + t * edgeDx), py - (yj + t * edgeDy));
+    if (ed < minEdgeDist) minEdgeDist = ed;
+
+    const intersect = (yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+
+  if (planeDist > tol) {
+    return { passed: false, residual: Math.hypot(planeDist, inside ? 0 : minEdgeDist) };
+  }
+  if (strict) {
+    const passed = inside && minEdgeDist > tol;
+    const residual = passed ? 0 : inside ? Math.max(tol - minEdgeDist + EPSILON, 0) : minEdgeDist + tol;
+    return { passed, residual };
+  }
+  const passed = inside || minEdgeDist <= tol;
+  return { passed, residual: passed ? 0 : minEdgeDist };
+}
+
+function insideRegionCheck(
+  P: PointEntity,
+  region: CircleEntity | TriangleEntity | SphereEntity | ConicEntity | readonly PointInput[],
+  tol: number,
+  strict: boolean,
+  op: string,
+): { readonly passed: boolean; readonly residual: number } {
+  if (Array.isArray(region)) {
+    if (region.length < 3) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Polygon region requires at least 3 vertices.');
+    }
+    const poly = region.map((v, i) => asPoint(v, op, `V${i}`));
+    return pointInPolygon2DCheck(P, poly, tol, strict);
+  }
   validateEntityKind(region, ['circle', 'triangle', 'sphere', 'conic'], op);
   if (region.kind === 'circle') {
-    return Math.hypot(P.x - region.center.x, P.y - region.center.y) <= region.radius + tol;
-  }
-  if (region.kind === 'sphere') {
-    return (
-      Math.hypot(
+    if (region.is3D && region.normal) {
+      const [nx, ny, nz] = region.normal;
+      const nLen = Math.hypot(nx, ny, nz);
+      const planeDist =
+        nLen > EPSILON
+          ? Math.abs(
+              ((P.x - region.center.x) * nx +
+                (P.y - region.center.y) * ny +
+                ((P.z ?? 0) - (region.center.z ?? 0)) * nz) /
+                nLen,
+            )
+          : 0;
+      const d3 = Math.hypot(
         P.x - region.center.x,
         P.y - region.center.y,
         (P.z ?? 0) - (region.center.z ?? 0),
-      ) <=
-      region.radius + tol
+      );
+      if (strict) {
+        const passed = planeDist <= tol && d3 < region.radius - tol;
+        return {
+          passed,
+          residual: passed ? 0 : Math.max(planeDist, Math.max(0, d3 - (region.radius - tol))),
+        };
+      }
+      const residual = Math.max(planeDist, Math.max(0, d3 - region.radius));
+      return { passed: residual <= tol, residual };
+    }
+    const d = Math.hypot(P.x - region.center.x, P.y - region.center.y);
+    if (strict) {
+      const passed = d < region.radius - tol;
+      return { passed, residual: passed ? 0 : Math.max(0, d - (region.radius - tol)) };
+    }
+    const residual = Math.max(0, d - region.radius);
+    return { passed: residual <= tol, residual };
+  }
+  if (region.kind === 'sphere') {
+    const d = Math.hypot(
+      P.x - region.center.x,
+      P.y - region.center.y,
+      (P.z ?? 0) - (region.center.z ?? 0),
     );
+    if (strict) {
+      const passed = d < region.radius - tol;
+      return { passed, residual: passed ? 0 : Math.max(0, d - (region.radius - tol)) };
+    }
+    const residual = Math.max(0, d - region.radius);
+    return { passed: residual <= tol, residual };
   }
   if (region.kind === 'conic') {
     const dec = decomposeConic(region, tol, op);
@@ -7100,10 +7700,76 @@ export function isInside(
     const dy = P.y - dec.cy;
     const u = dx * cos + dy * sin;
     const v = -dx * sin + dy * cos;
-    return Math.hypot(u / dec.a, v / dec.b) <= 1 + tol / Math.min(dec.a, dec.b);
+    const minSemi = Math.min(dec.a, dec.b);
+    const rho = Math.hypot(u / dec.a, v / dec.b);
+    const signedDistApprox = (rho - 1) * minSemi;
+    if (strict) {
+      const passed = rho < 1 - tol / minSemi;
+      return { passed, residual: passed ? 0 : Math.max(0, signedDistApprox + tol) };
+    }
+    const residual = Math.max(0, signedDistApprox);
+    return { passed: residual <= tol, residual };
   }
+  const planeDist = pointToTrianglePlaneDistance(P, region);
   const [u, v, w] = toBarycentric(region, P);
-  return u >= -tol && v >= -tol && w >= -tol;
+  const minLambda = Math.min(u, v, w);
+  if (strict) {
+    const passed = planeDist <= tol && minLambda > tol;
+    const residual = passed ? 0 : Math.max(planeDist, Math.max(0, tol - minLambda));
+    return { passed, residual };
+  }
+  const residual = Math.max(planeDist, Math.max(0, -minLambda));
+  return { passed: planeDist <= tol && minLambda >= -tol, residual };
+}
+
+export function isInside(
+  point: PointInput,
+  region: CircleEntity | TriangleEntity | SphereEntity | ConicEntity | readonly PointInput[],
+  toleranceOrOptions: number | InsideOptions = DEFAULT_TOLERANCE,
+): boolean {
+  const op = 'isInside';
+  const { tol, strict } = parseInsideToleranceOptions(toleranceOrOptions, op);
+  const P = asPoint(point, op, 'point');
+  return insideRegionCheck(P, region, tol, strict, op).passed;
+}
+
+function parallelResidual(
+  a: LineEntity | VectorEntity | PlaneEntity,
+  b: LineEntity | VectorEntity | PlaneEntity,
+  op: string,
+): number {
+  if (a.kind === 'line' && b.kind === 'line') {
+    if (isLine3D(a) || isLine3D(b)) {
+      const u1 = lineDirection3D(a, op);
+      const u2 = lineDirection3D(b, op);
+      const c = cross3(u1, u2);
+      return Math.hypot(c[0], c[1], c[2]);
+    }
+    return Math.abs(a.a * b.b - a.b * b.a);
+  }
+  if (a.kind === 'vector' && b.kind === 'vector') {
+    const cx = a.dy * (b.dz ?? 0) - (a.dz ?? 0) * b.dy;
+    const cy = (a.dz ?? 0) * b.dx - a.dx * (b.dz ?? 0);
+    const cz = a.dx * b.dy - a.dy * b.dx;
+    return Math.hypot(cx, cy, cz);
+  }
+  if (a.kind === 'plane' && b.kind === 'plane') {
+    const cx = a.normal[1] * b.normal[2] - a.normal[2] * b.normal[1];
+    const cy = a.normal[2] * b.normal[0] - a.normal[0] * b.normal[2];
+    const cz = a.normal[0] * b.normal[1] - a.normal[1] * b.normal[0];
+    return Math.hypot(cx, cy, cz);
+  }
+  if (a.kind === 'line' && b.kind === 'plane') {
+    const u = lineDirection3D(a, op);
+    const { n } = planeNormalUnit(b, op);
+    return Math.abs(dot3(u, n));
+  }
+  if (a.kind === 'plane' && b.kind === 'line') {
+    const { n } = planeNormalUnit(a, op);
+    const u = lineDirection3D(b, op);
+    return Math.abs(dot3(u, n));
+  }
+  throw new FastGeoError(FASTGEO_ERROR_CODES.WRONG_KIND, op, 'Mismatched or unsupported entity kinds for isParallel.');
 }
 
 export function isParallel(
@@ -7113,38 +7779,47 @@ export function isParallel(
 ): boolean {
   const op = 'isParallel';
   const tol = validateFinite(tolerance, op, 'tolerance');
+  return parallelResidual(a, b, op) <= tol;
+}
+
+function perpendicularResidual(
+  a: LineEntity | VectorEntity | PlaneEntity,
+  b: LineEntity | VectorEntity | PlaneEntity,
+  op: string,
+): number {
   if (a.kind === 'line' && b.kind === 'line') {
     if (isLine3D(a) || isLine3D(b)) {
       const u1 = lineDirection3D(a, op);
       const u2 = lineDirection3D(b, op);
-      const c = cross3(u1, u2);
-      return Math.hypot(c[0], c[1], c[2]) <= tol;
+      return Math.abs(dot3(u1, u2));
     }
-    return Math.abs(a.a * b.b - a.b * b.a) <= tol;
+    return Math.abs(a.a * b.a + a.b * b.b);
   }
   if (a.kind === 'vector' && b.kind === 'vector') {
-    const cx = a.dy * (b.dz ?? 0) - (a.dz ?? 0) * b.dy;
-    const cy = (a.dz ?? 0) * b.dx - a.dx * (b.dz ?? 0);
-    const cz = a.dx * b.dy - a.dy * b.dx;
-    return Math.hypot(cx, cy, cz) <= tol;
+    return Math.abs(a.dx * b.dx + a.dy * b.dy + (a.dz ?? 0) * (b.dz ?? 0));
   }
   if (a.kind === 'plane' && b.kind === 'plane') {
-    const cx = a.normal[1] * b.normal[2] - a.normal[2] * b.normal[1];
-    const cy = a.normal[2] * b.normal[0] - a.normal[0] * b.normal[2];
-    const cz = a.normal[0] * b.normal[1] - a.normal[1] * b.normal[0];
-    return Math.hypot(cx, cy, cz) <= tol;
+    return Math.abs(
+      a.normal[0] * b.normal[0] + a.normal[1] * b.normal[1] + a.normal[2] * b.normal[2],
+    );
   }
   if (a.kind === 'line' && b.kind === 'plane') {
     const u = lineDirection3D(a, op);
     const { n } = planeNormalUnit(b, op);
-    return Math.abs(dot3(u, n)) <= tol;
+    const c = cross3(u, n);
+    return Math.hypot(c[0], c[1], c[2]);
   }
   if (a.kind === 'plane' && b.kind === 'line') {
     const { n } = planeNormalUnit(a, op);
     const u = lineDirection3D(b, op);
-    return Math.abs(dot3(u, n)) <= tol;
+    const c = cross3(u, n);
+    return Math.hypot(c[0], c[1], c[2]);
   }
-  throw new FastGeoError(FASTGEO_ERROR_CODES.WRONG_KIND, op, 'Mismatched or unsupported entity kinds for isParallel.');
+  throw new FastGeoError(
+    FASTGEO_ERROR_CODES.WRONG_KIND,
+    op,
+    'Mismatched or unsupported entity kinds for isPerpendicular.',
+  );
 }
 
 export function isPerpendicular(
@@ -7154,101 +7829,66 @@ export function isPerpendicular(
 ): boolean {
   const op = 'isPerpendicular';
   const tol = validateFinite(tolerance, op, 'tolerance');
-  if (a.kind === 'line' && b.kind === 'line') {
-    if (isLine3D(a) || isLine3D(b)) {
-      const u1 = lineDirection3D(a, op);
-      const u2 = lineDirection3D(b, op);
-      return Math.abs(dot3(u1, u2)) <= tol;
-    }
-    return Math.abs(a.a * b.a + a.b * b.b) <= tol;
-  }
-  if (a.kind === 'vector' && b.kind === 'vector') {
-    return Math.abs(a.dx * b.dx + a.dy * b.dy + (a.dz ?? 0) * (b.dz ?? 0)) <= tol;
-  }
-  if (a.kind === 'plane' && b.kind === 'plane') {
-    return (
-      Math.abs(
-        a.normal[0] * b.normal[0] + a.normal[1] * b.normal[1] + a.normal[2] * b.normal[2],
-      ) <= tol
-    );
-  }
-  if (a.kind === 'line' && b.kind === 'plane') {
-    const u = lineDirection3D(a, op);
-    const { n } = planeNormalUnit(b, op);
-    const c = cross3(u, n);
-    return Math.hypot(c[0], c[1], c[2]) <= tol;
-  }
-  if (a.kind === 'plane' && b.kind === 'line') {
-    const { n } = planeNormalUnit(a, op);
-    const u = lineDirection3D(b, op);
-    const c = cross3(u, n);
-    return Math.hypot(c[0], c[1], c[2]) <= tol;
-  }
-  throw new FastGeoError(
-    FASTGEO_ERROR_CODES.WRONG_KIND,
-    op,
-    'Mismatched or unsupported entity kinds for isPerpendicular.',
-  );
+  return perpendicularResidual(a, b, op) <= tol;
 }
 
-export function isTangent(
-  a: LineEntity | CircleEntity | PlaneEntity | SphereEntity,
+function tangentResidual(
+  a: LineEntity | CircleEntity | PlaneEntity | SphereEntity | ConicEntity,
   b: LineEntity | CircleEntity | SphereEntity | PlaneEntity | ConicEntity,
-  tolerance = DEFAULT_TOLERANCE,
-): boolean {
-  const op = 'isTangent';
-  const tol = validateFinite(tolerance, op, 'tolerance');
+  tol: number,
+  op: string,
+): number {
   if (a.kind === 'line' && b.kind === 'circle') {
     const d = Math.abs(a.a * b.center.x + a.b * b.center.y + a.c);
-    return Math.abs(d - b.radius) <= tol;
+    return Math.abs(d - b.radius);
   }
   if (a.kind === 'circle' && b.kind === 'line') {
     const d = Math.abs(b.a * a.center.x + b.b * a.center.y + b.c);
-    return Math.abs(d - a.radius) <= tol;
+    return Math.abs(d - a.radius);
   }
   if (a.kind === 'circle' && b.kind === 'circle') {
     const d = Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y);
-    return Math.abs(d - (a.radius + b.radius)) <= tol || Math.abs(d - Math.abs(a.radius - b.radius)) <= tol;
+    return Math.min(Math.abs(d - (a.radius + b.radius)), Math.abs(d - Math.abs(a.radius - b.radius)));
   }
-  if (a.kind === 'line' && b.kind === 'conic') {
-    const dec = decomposeConic(b, tol, op);
+  if ((a.kind === 'line' && b.kind === 'conic') || (a.kind === 'conic' && b.kind === 'line')) {
+    const line = (a.kind === 'line' ? a : b) as LineEntity;
+    const conic = (a.kind === 'conic' ? a : b) as ConicEntity;
+    const dec = decomposeConic(conic, tol, op);
     const cos = Math.cos(dec.angle);
     const sin = Math.sin(dec.angle);
-    // Line a*x + b*y + c = 0 in rotated local coordinates (u, v):
-    // x = cx + u*cos - v*sin, y = cy + u*sin + v*cos
-    const p = a.a * cos + a.b * sin;
-    const q = -a.a * sin + a.b * cos;
-    const r = a.a * dec.cx + a.b * dec.cy + a.c;
+    const p = line.a * cos + line.b * sin;
+    const q = -line.a * sin + line.b * cos;
+    const r = line.a * dec.cx + line.b * dec.cy + line.c;
     const pq = Math.hypot(p, q);
-    if (pq <= EPSILON) return false;
+    if (pq <= EPSILON) return Infinity;
     if (dec.kind === 'ellipse') {
       const h = Math.sqrt(dec.a * dec.a * p * p + dec.b * dec.b * q * q);
-      return Math.abs(h - Math.abs(r)) / pq <= tol;
+      return Math.abs(h - Math.abs(r)) / pq;
     }
     if (dec.kind === 'hyperbola') {
       const val = dec.a * dec.a * p * p - dec.b * dec.b * q * q;
-      if (val <= EPSILON * pq * pq) return false;
-      return Math.abs(Math.sqrt(val) - Math.abs(r)) / pq <= tol;
+      if (val <= EPSILON * pq * pq) return Infinity;
+      return Math.abs(Math.sqrt(val) - Math.abs(r)) / pq;
     }
-    if (Math.abs(p) <= EPSILON * pq) return false;
+    if (Math.abs(p) <= EPSILON * pq) return Infinity;
     const rExpected = (dec.f * q * q) / p;
-    return Math.abs(r - rExpected) / pq <= tol;
+    return Math.abs(r - rExpected) / pq;
   }
   if (a.kind === 'line' && b.kind === 'sphere') {
     const d = computeDistance(b.center, a).value ?? Infinity;
-    return Math.abs(d - b.radius) <= tol;
+    return Math.abs(d - b.radius);
   }
   if (a.kind === 'sphere' && b.kind === 'line') {
     const d = computeDistance(a.center, b).value ?? Infinity;
-    return Math.abs(d - a.radius) <= tol;
+    return Math.abs(d - a.radius);
   }
   if (a.kind === 'plane' && b.kind === 'sphere') {
     const d = computeDistance(b.center, a).value ?? Infinity;
-    return Math.abs(d - b.radius) <= tol;
+    return Math.abs(d - b.radius);
   }
   if (a.kind === 'sphere' && b.kind === 'plane') {
     const d = computeDistance(a.center, b).value ?? Infinity;
-    return Math.abs(d - a.radius) <= tol;
+    return Math.abs(d - a.radius);
   }
   if (a.kind === 'sphere' && b.kind === 'sphere') {
     const d = Math.hypot(
@@ -7256,7 +7896,7 @@ export function isTangent(
       a.center.y - b.center.y,
       (a.center.z ?? 0) - (b.center.z ?? 0),
     );
-    return Math.abs(d - (a.radius + b.radius)) <= tol || Math.abs(d - Math.abs(a.radius - b.radius)) <= tol;
+    return Math.min(Math.abs(d - (a.radius + b.radius)), Math.abs(d - Math.abs(a.radius - b.radius)));
   }
   throw new FastGeoError(
     FASTGEO_ERROR_CODES.WRONG_KIND,
@@ -7265,15 +7905,73 @@ export function isTangent(
   );
 }
 
-export function isType(entity: unknown, kind: CoreEntityKind): boolean {
-  return getTypeOf(entity) === kind;
+export function isTangent(
+  a: LineEntity | CircleEntity | PlaneEntity | SphereEntity | ConicEntity,
+  b: LineEntity | CircleEntity | SphereEntity | PlaneEntity | ConicEntity,
+  tolerance = DEFAULT_TOLERANCE,
+): boolean {
+  const op = 'isTangent';
+  const tol = validateFinite(tolerance, op, 'tolerance');
+  return tangentResidual(a, b, tol, op) <= tol;
 }
 
-function extractCheckNumber(v: number | MathValue | BigRat): number | null {
+function matchesSingleType(entity: unknown, kindRaw: string): boolean {
+  const kind = kindRaw.trim().toLowerCase();
+  const base = getTypeOf(entity);
+  if (base === 'unknown') return kind === 'unknown';
+  if (kind === base) return true;
+  if (base === 'point') {
+    const pt = entity as PointEntity;
+    if (kind === 'point2d') return pt.z === undefined;
+    if (kind === 'point3d') return pt.z !== undefined;
+  } else if (base === 'line') {
+    const ln = entity as LineEntity;
+    if (kind === 'line2d') return !isLine3D(ln);
+    if (kind === 'line3d') return isLine3D(ln);
+    if (kind === 'segment') return Boolean(ln.segment);
+  } else if (base === 'circle') {
+    const cir = entity as CircleEntity;
+    if (kind === 'circle2d') return !Boolean(cir.is3D);
+    if (kind === 'circle3d') return Boolean(cir.is3D);
+  } else if (base === 'vector') {
+    const vec = entity as VectorEntity;
+    if (kind === 'vector2d') return vec.dz === undefined;
+    if (kind === 'vector3d') return vec.dz !== undefined;
+  } else if (base === 'conic') {
+    const con = entity as ConicEntity;
+    if (kind === 'ellipse' || kind === 'hyperbola' || kind === 'parabola') {
+      return con.conicType === kind;
+    }
+  } else if (base === 'sector') {
+    const sec = entity as SectorEntity;
+    if (kind === 'annulus') return sec.sectorType === 'annulus';
+    if (kind === 'circular-segment') return sec.sectorType === 'segment';
+  }
+  return false;
+}
+
+export function isType(
+  entity: unknown,
+  kind: CoreEntityKind | string | readonly (CoreEntityKind | string)[],
+): boolean {
+  if (Array.isArray(kind)) {
+    return kind.some((k) => typeof k === 'string' && matchesSingleType(entity, k));
+  }
+  if (typeof kind !== 'string') return false;
+  if (kind.includes(',')) {
+    return kind.split(',').some((part) => matchesSingleType(entity, part));
+  }
+  return matchesSingleType(entity, kind);
+}
+
+function extractCheckNumber(v: unknown): number | null {
   if (typeof v === 'number') return v;
   if (v !== null && typeof v === 'object') {
-    if ('num' in v && 'den' in v) return ratToNumber(v);
-    if ('value' in v) return v.value;
+    if ('num' in v && 'den' in v) return ratToNumber(v as BigRat);
+    if ('value' in v) {
+      const val = (v as { value: unknown }).value;
+      return typeof val === 'number' ? val : null;
+    }
   }
   return null;
 }
@@ -7281,85 +7979,452 @@ function extractCheckNumber(v: number | MathValue | BigRat): number | null {
 export function checkValue(
   actual: number | MathValue | BigRat,
   expected: number | MathValue | BigRat,
-  tolerance = DEFAULT_TOLERANCE,
+  toleranceOrOptions: number | CheckValueOptions = DEFAULT_TOLERANCE,
 ): boolean {
   const op = 'checkValue';
-  const tol = validateFinite(tolerance, op, 'tolerance');
+  let tol = DEFAULT_TOLERANCE;
+  let relative = false;
+  if (typeof toleranceOrOptions === 'number') {
+    tol = validateFinite(toleranceOrOptions, op, 'tolerance');
+  } else {
+    assertPlainObject(toleranceOrOptions, op);
+    rejectUnknownKeys(toleranceOrOptions, ['tolerance', 'relative'], op);
+    if (toleranceOrOptions.tolerance !== undefined) {
+      tol = validateFinite(toleranceOrOptions.tolerance, op, 'tolerance');
+    }
+    relative = Boolean(toleranceOrOptions.relative);
+  }
   const a = extractCheckNumber(actual);
   const e = extractCheckNumber(expected);
   if (a === null || e === null || !Number.isFinite(a) || !Number.isFinite(e)) return false;
+  if (relative) {
+    const scale = Math.max(Math.abs(a), Math.abs(e));
+    if (scale === 0) return true;
+    return Math.abs(a - e) / scale <= tol;
+  }
   return Math.abs(a - e) <= tol;
 }
 
-export type RelationKind =
-  | 'collinear'
-  | 'concurrent'
-  | 'concyclic'
-  | 'parallel'
-  | 'perpendicular'
-  | 'tangent'
-  | 'inside'
-  | 'equal';
+function bisectorAngleResidual(
+  uA: readonly [number, number, number],
+  uC: readonly [number, number, number],
+  uP: readonly [number, number, number],
+  external: boolean,
+): number {
+  const clamp = (x: number) => Math.max(-1, Math.min(1, x));
+  const angAC = Math.acos(clamp(dot3(uA, uC)));
+  const angAP = Math.acos(clamp(dot3(uA, uP)));
+  const angCP = Math.acos(clamp(dot3(uC, uP)));
+  if (!external) {
+    return Math.max(Math.abs(angAP - angCP), Math.abs(angAP + angCP - angAC));
+  }
+  // External bisector ray bisects either (-uA, uC) or (uA, -uC)
+  const angExt = Math.PI - angAC;
+  const err1 = Math.max(
+    Math.abs((Math.PI - angAP) - angCP),
+    Math.abs((Math.PI - angAP) + angCP - angExt),
+  );
+  const err2 = Math.max(
+    Math.abs(angAP - (Math.PI - angCP)),
+    Math.abs(angAP + (Math.PI - angCP) - angExt),
+  );
+  return Math.min(err1, err2);
+}
+
+function unitVecBetweenPoints(from: PointEntity, to: PointEntity, op: string): readonly [number, number, number] {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = (to.z ?? 0) - (from.z ?? 0);
+  const len = Math.hypot(dx, dy, dz);
+  if (len <= EPSILON) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Zero-length ray in bisector verification.');
+  }
+  return [dx / len, dy / len, dz / len] as const;
+}
 
 export function assertRelation(
   relation: RelationKind,
   args: readonly unknown[],
-  options: { readonly tolerance?: number | undefined } = {},
+  options: AssertRelationOptions = {},
 ): AssertResult {
   const op = 'assertRelation';
   assertPlainObject(options, op);
-  rejectUnknownKeys(options, ['tolerance'], op);
+  rejectUnknownKeys(options, ['tolerance', 'strict', 'external', 'relative', 'unit'], op);
+  if (!Array.isArray(args)) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'args must be an array.');
+  }
   const tol = options.tolerance !== undefined ? validateFinite(options.tolerance, op, 'tolerance') : DEFAULT_TOLERANCE;
+  if (tol < 0) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tolerance must be >= 0.');
+  }
+  const strict = Boolean(options.strict);
+  const external = Boolean(options.external);
+  const relative = Boolean(options.relative);
+  const unit: AngleUnit = options.unit ?? 'rad';
+  if (unit !== 'rad' && unit !== 'deg') {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_OPTION, op, 'unit must be "rad" or "deg".');
+  }
+
   let passed = false;
   let residual = 0;
 
   switch (relation) {
     case 'collinear': {
-      passed = isCollinear(args[0] as PointInput, args[1] as PointInput, args[2] as PointInput, tol);
-      residual = passed ? 0 : 1;
+      if (args.length < 3) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'collinear requires at least 3 points.');
+      }
+      const pts = args.map((p, i) => asPoint(p as PointInput, op, `P${i + 1}`));
+      residual = collinearPointsResidual(pts);
+      passed = residual <= tol;
       break;
     }
     case 'concurrent': {
-      passed = isConcurrent(args[0] as LineEntity, args[1] as LineEntity, args[2] as LineEntity, tol);
-      residual = passed ? 0 : 1;
+      if (args.length < 3) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'concurrent requires at least 3 lines.');
+      }
+      const lines = args.map((l) => {
+        validateEntityKind(l, ['line'], op);
+        return l as LineEntity;
+      });
+      residual = concurrentLinesResidual(lines, op);
+      passed = residual <= tol;
       break;
     }
     case 'concyclic': {
-      passed = isConcyclic(
-        args[0] as PointInput,
-        args[1] as PointInput,
-        args[2] as PointInput,
-        args[3] as PointInput,
-        tol,
-      );
-      residual = passed ? 0 : 1;
+      if (args.length < 4) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'concyclic requires at least 4 points.');
+      }
+      const pts = args.map((p, i) => asPoint(p as PointInput, op, `P${i + 1}`));
+      residual = concyclicPointsResidual(pts);
+      passed = residual <= tol;
       break;
     }
     case 'parallel': {
-      passed = isParallel(args[0] as LineEntity, args[1] as LineEntity, tol);
-      residual = passed ? 0 : 1;
+      if (args.length < 2) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'parallel requires at least 2 entities.');
+      }
+      const first = args[0] as LineEntity | VectorEntity | PlaneEntity;
+      residual = 0;
+      for (let i = 1; i < args.length; i += 1) {
+        const err = parallelResidual(first, args[i] as LineEntity | VectorEntity | PlaneEntity, op);
+        if (err > residual) residual = err;
+      }
+      passed = residual <= tol;
       break;
     }
-    case 'perpendicular': {
-      passed = isPerpendicular(args[0] as LineEntity, args[1] as LineEntity, tol);
-      residual = passed ? 0 : 1;
+    case 'perpendicular':
+    case 'orthogonal': {
+      if (args.length < 2) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, `${relation} requires 2 entities.`);
+      }
+      residual = perpendicularResidual(
+        args[0] as LineEntity | VectorEntity | PlaneEntity,
+        args[1] as LineEntity | VectorEntity | PlaneEntity,
+        op,
+      );
+      passed = residual <= tol;
       break;
     }
     case 'tangent': {
-      passed = isTangent(args[0] as LineEntity | CircleEntity, args[1] as CircleEntity, tol);
-      residual = passed ? 0 : 1;
+      if (args.length < 2) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'tangent requires 2 entities.');
+      }
+      residual = tangentResidual(
+        args[0] as LineEntity | CircleEntity | PlaneEntity | SphereEntity | ConicEntity,
+        args[1] as LineEntity | CircleEntity | SphereEntity | PlaneEntity | ConicEntity,
+        tol,
+        op,
+      );
+      passed = residual <= tol;
       break;
     }
     case 'inside': {
-      passed = isInside(args[0] as PointInput, args[1] as CircleEntity | TriangleEntity | SphereEntity, tol);
-      residual = passed ? 0 : 1;
+      if (args.length < 2) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'inside requires [point, region].');
+      }
+      const P = asPoint(args[0] as PointInput, op, 'point');
+      const chk = insideRegionCheck(
+        P,
+        args[1] as CircleEntity | TriangleEntity | SphereEntity | ConicEntity | readonly PointInput[],
+        tol,
+        strict,
+        op,
+      );
+      passed = chk.passed;
+      residual = chk.residual;
+      break;
+    }
+    case 'between':
+    case 'on-segment': {
+      let M: PointEntity;
+      let A: PointEntity;
+      let B: PointEntity;
+      if (args.length === 2 && isEntityKind<LineEntity>(args[1], 'line')) {
+        M = asPoint(args[0] as PointInput, op, 'M');
+        A = args[1].p1;
+        B = args[1].p2;
+      } else if (args.length >= 3) {
+        M = asPoint(args[0] as PointInput, op, 'M');
+        A = asPoint(args[1] as PointInput, op, 'A');
+        B = asPoint(args[2] as PointInput, op, 'B');
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          `${relation} requires [M, A, B] or [M, segmentLine].`,
+        );
+      }
+      const chk = pointOnSegmentCheck(M, A, B, tol, strict);
+      passed = chk.passed;
+      residual = chk.residual;
+      break;
+    }
+    case 'midpoint': {
+      let M: PointEntity;
+      let A: PointEntity;
+      let B: PointEntity;
+      if (args.length === 2 && isEntityKind<LineEntity>(args[1], 'line')) {
+        M = asPoint(args[0] as PointInput, op, 'M');
+        A = args[1].p1;
+        B = args[1].p2;
+      } else if (args.length >= 3) {
+        M = asPoint(args[0] as PointInput, op, 'M');
+        A = asPoint(args[1] as PointInput, op, 'A');
+        B = asPoint(args[2] as PointInput, op, 'B');
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'midpoint requires [M, A, B] or [M, segmentLine].',
+        );
+      }
+      const mx = (A.x + B.x) / 2;
+      const my = (A.y + B.y) / 2;
+      const mz = ((A.z ?? 0) + (B.z ?? 0)) / 2;
+      residual = Math.hypot(M.x - mx, M.y - my, (M.z ?? 0) - mz);
+      passed = residual <= tol;
       break;
     }
     case 'equal': {
-      const a = typeof args[0] === 'number' ? args[0] : (args[0] as MathValue)?.value ?? NaN;
-      const b = typeof args[1] === 'number' ? args[1] : (args[1] as MathValue)?.value ?? NaN;
-      residual = Math.abs(a - b);
+      if (args.length < 2) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'equal requires at least 2 values.');
+      }
+      const nums = args.map((v) => extractCheckNumber(v));
+      if (nums.some((n) => n === null || !Number.isFinite(n))) {
+        residual = Infinity;
+        passed = false;
+        break;
+      }
+      const ref = nums[0]!;
+      residual = 0;
+      for (let i = 1; i < nums.length; i += 1) {
+        const cur = nums[i]!;
+        let err = Math.abs(cur - ref);
+        if (relative) {
+          const scale = Math.max(Math.abs(cur), Math.abs(ref));
+          err = scale === 0 ? 0 : err / scale;
+        }
+        if (err > residual) residual = err;
+      }
       passed = Number.isFinite(residual) && residual <= tol;
+      break;
+    }
+    case 'equal-distances': {
+      const distances: number[] = [];
+      if (args.length >= 2 && args.every((x) => extractCheckNumber(x) !== null)) {
+        for (const x of args) {
+          distances.push(extractCheckNumber(x)!);
+        }
+      } else if (
+        args.length >= 2 &&
+        args.every((item) => Array.isArray(item) && item.length === 2 && !isPointLike(item))
+      ) {
+        for (const item of args) {
+          const pair = item as readonly [unknown, unknown];
+          const d = computeDistance(
+            pair[0] as PointInput | LineEntity | PlaneEntity,
+            pair[1] as PointInput | LineEntity | PlaneEntity,
+          ).value;
+          if (d === null || !Number.isFinite(d)) {
+            throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Non-finite distance.');
+          }
+          distances.push(d);
+        }
+      } else if (args.length >= 4 && args.length % 2 === 0 && args.every((item) => isPointLike(item))) {
+        for (let i = 0; i < args.length; i += 2) {
+          const d = computeDistance(args[i] as PointInput, args[i + 1] as PointInput).value!;
+          distances.push(d);
+        }
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'equal-distances requires pairs [[A, B], [C, D], ...], flat point pairs [A, B, C, D, ...], or distance values.',
+        );
+      }
+      const d0 = distances[0]!;
+      residual = 0;
+      for (let i = 1; i < distances.length; i += 1) {
+        const di = distances[i]!;
+        let err = Math.abs(di - d0);
+        if (relative) {
+          const scale = Math.max(di, d0);
+          err = scale === 0 ? 0 : err / scale;
+        }
+        if (err > residual) residual = err;
+      }
+      passed = Number.isFinite(residual) && residual <= tol;
+      break;
+    }
+    case 'power': {
+      if (args.length < 3) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'power requires [point, circleOrSphere, expectedValue].');
+      }
+      const actual = computePower(args[0] as PointInput, args[1] as CircleEntity | SphereEntity).value;
+      const expected = extractCheckNumber(args[2]);
+      if (actual === null || expected === null || !Number.isFinite(actual) || !Number.isFinite(expected)) {
+        residual = Infinity;
+        passed = false;
+      } else {
+        residual = Math.abs(actual - expected);
+        passed = residual <= tol;
+      }
+      break;
+    }
+    case 'equal-power': {
+      const powers: number[] = [];
+      if (args.length >= 2 && args.every((item) => Array.isArray(item) && item.length === 2 && !isPointLike(item))) {
+        for (const item of args) {
+          const [pt, target] = item as readonly [PointInput, CircleEntity | SphereEntity];
+          const p = computePower(pt, target).value;
+          if (p === null || !Number.isFinite(p)) {
+            throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Non-finite power.');
+          }
+          powers.push(p);
+        }
+      } else if (args.length >= 4 && args.length % 2 === 0) {
+        for (let i = 0; i < args.length; i += 2) {
+          const p = computePower(args[i] as PointInput, args[i + 1] as CircleEntity | SphereEntity).value;
+          if (p === null || !Number.isFinite(p)) {
+            throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Non-finite power.');
+          }
+          powers.push(p);
+        }
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'equal-power requires [P, C1, Q, C2, ...] or [[P, C1], [Q, C2], ...].',
+        );
+      }
+      const p0 = powers[0]!;
+      residual = 0;
+      for (let i = 1; i < powers.length; i += 1) {
+        const err = Math.abs(powers[i]! - p0);
+        if (err > residual) residual = err;
+      }
+      passed = Number.isFinite(residual) && residual <= tol;
+      break;
+    }
+    case 'bisector': {
+      if (args.length === 4 && isPointLike(args[0])) {
+        const P = asPoint(args[0], op, 'P');
+        const A = asPoint(args[1] as PointInput, op, 'A');
+        const B = asPoint(args[2] as PointInput, op, 'B');
+        const C = asPoint(args[3] as PointInput, op, 'C');
+        const uA = unitVecBetweenPoints(B, A, op);
+        const uC = unitVecBetweenPoints(B, C, op);
+        const uP = unitVecBetweenPoints(B, P, op);
+        residual = bisectorAngleResidual(uA, uC, uP, external);
+        passed = residual <= tol;
+      } else if (args.length === 4 && isEntityKind<LineEntity>(args[0], 'line')) {
+        const line = args[0];
+        const A = asPoint(args[1] as PointInput, op, 'A');
+        const B = asPoint(args[2] as PointInput, op, 'B');
+        const C = asPoint(args[3] as PointInput, op, 'C');
+        const dB = computeDistance(B, line).value ?? Infinity;
+        const uL = lineDirection3D(line, op);
+        const negUL: readonly [number, number, number] = [-uL[0], -uL[1], -uL[2]];
+        const uA = unitVecBetweenPoints(B, A, op);
+        const uC = unitVecBetweenPoints(B, C, op);
+        const angErr = Math.min(
+          bisectorAngleResidual(uA, uC, uL, external),
+          bisectorAngleResidual(uA, uC, negUL, external),
+        );
+        residual = Math.max(dB, angErr);
+        passed = residual <= tol;
+      } else if (
+        args.length === 3 &&
+        isEntityKind<LineEntity>(args[0], 'line') &&
+        isEntityKind<LineEntity>(args[1], 'line') &&
+        isEntityKind<LineEntity>(args[2], 'line')
+      ) {
+        const bis = args[0];
+        const l1 = args[1];
+        const l2 = args[2];
+        const u1 = lineDirection3D(l1, op);
+        const u2 = lineDirection3D(l2, op);
+        const c12 = cross3(u1, u2);
+        if (Math.hypot(c12[0], c12[1], c12[2]) <= EPSILON) {
+          // Parallel lines: midline must be parallel and equidistant
+          const parErr = parallelResidual(bis, l1, op);
+          const d1 = computeDistance(bis, l1).value ?? Infinity;
+          const d2 = computeDistance(bis, l2).value ?? Infinity;
+          residual = Math.max(parErr, Math.abs(d1 - d2));
+          passed = residual <= tol;
+        } else {
+          // Check concurrency of the 3 lines + coplanarity + equal angles with l1 and l2
+          const concErr = concurrentLinesResidual([bis, l1, l2], op);
+          const cNorm = Math.hypot(c12[0], c12[1], c12[2]);
+          const uBis = lineDirection3D(bis, op);
+          const coplanarErr = Math.abs(
+            dot3(uBis, [c12[0] / cNorm, c12[1] / cNorm, c12[2] / cNorm]),
+          );
+          const a1 = computeAngle(bis, l1).value ?? NaN;
+          const a2 = computeAngle(bis, l2).value ?? NaN;
+          residual = Math.max(concErr, coplanarErr, Math.abs(a1 - a2));
+          passed = Number.isFinite(residual) && residual <= tol;
+        }
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'bisector requires [P, A, B, C], [bisectorLine, A, B, C], or [bisectorLine, line1, line2].',
+        );
+      }
+      break;
+    }
+    case 'supplementary': {
+      if (args.length === 6) {
+        const A = asPoint(args[0] as PointInput, op, 'A');
+        const B = asPoint(args[1] as PointInput, op, 'B');
+        const C = asPoint(args[2] as PointInput, op, 'C');
+        const D = asPoint(args[3] as PointInput, op, 'D');
+        const E = asPoint(args[4] as PointInput, op, 'E');
+        const F = asPoint(args[5] as PointInput, op, 'F');
+        const a1 = computeAngle(A, B, C, { unit }).value!;
+        const a2 = computeAngle(D, E, F, { unit }).value!;
+        const target = unit === 'deg' ? 180 : Math.PI;
+        residual = Math.abs(a1 + a2 - target);
+        passed = residual <= tol;
+      } else if (args.length === 2) {
+        const a1 = extractCheckNumber(args[0]);
+        const a2 = extractCheckNumber(args[1]);
+        if (a1 === null || a2 === null || !Number.isFinite(a1) || !Number.isFinite(a2)) {
+          residual = Infinity;
+          passed = false;
+        } else {
+          const target = unit === 'deg' ? 180 : Math.PI;
+          residual = Math.abs(a1 + a2 - target);
+          passed = residual <= tol;
+        }
+      } else {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'supplementary requires 6 points [A, B, C, D, E, F] or 2 angle values [a1, a2].',
+        );
+      }
       break;
     }
     default:

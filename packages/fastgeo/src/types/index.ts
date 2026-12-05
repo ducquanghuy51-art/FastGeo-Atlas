@@ -614,9 +614,63 @@ export interface RandomPointsSpec {
   readonly idPrefix?: string | undefined;
 }
 
-export type SimilarityCenterKind = 'external' | 'internal';
+export type SimilarityCenterKind = 'external' | 'internal' | 'spiral' | 'direct';
+
+export interface RotateAxisSpec {
+  readonly point: PointEntity | Point2D | Point3D;
+  readonly direction: VectorEntity | Point3D;
+}
+
+export interface RotateOptions {
+  readonly center?: PointEntity | Point2D | Point3D | undefined;
+  readonly axis?: LineEntity | VectorEntity | Point3D | RotateAxisSpec | undefined;
+  readonly unit?: AngleUnit | undefined;
+}
+
+export interface InversionSpec {
+  readonly center: PointEntity | Point2D | Point3D;
+  readonly radius?: number | undefined;
+  readonly power?: number | undefined;
+}
 
 export type CoordinateSystemKind = 'barycentric' | 'trilinear';
+
+export type RelationKind =
+  | 'collinear'
+  | 'concurrent'
+  | 'concyclic'
+  | 'parallel'
+  | 'perpendicular'
+  | 'orthogonal'
+  | 'tangent'
+  | 'inside'
+  | 'between'
+  | 'on-segment'
+  | 'midpoint'
+  | 'equal'
+  | 'equal-distances'
+  | 'power'
+  | 'equal-power'
+  | 'bisector'
+  | 'supplementary';
+
+export interface InsideOptions {
+  readonly tolerance?: number | undefined;
+  readonly strict?: boolean | undefined;
+}
+
+export interface CheckValueOptions {
+  readonly tolerance?: number | undefined;
+  readonly relative?: boolean | undefined;
+}
+
+export interface AssertRelationOptions {
+  readonly tolerance?: number | undefined;
+  readonly strict?: boolean | undefined;
+  readonly external?: boolean | undefined;
+  readonly relative?: boolean | undefined;
+  readonly unit?: AngleUnit | undefined;
+}
 
 export interface AssertResult {
   readonly kind: 'assert-result';

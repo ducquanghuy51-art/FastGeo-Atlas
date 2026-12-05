@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  assertRelation,
   checkValue,
   computeAngle,
   computeAnnulusArea,
@@ -91,11 +92,13 @@ import {
   isCollinear,
   isConcurrent,
   isConcyclic,
+  isDefined,
   isInside,
   isParallel,
   isPerpendicular,
   isPointOnSegment,
   isTangent,
+  isType,
   projectPointOnLine,
   projectPointOnPlane,
   reflect,
@@ -105,6 +108,7 @@ import {
   solveOptimization,
   solveRightTriangle,
   toBarycentric,
+  transformGeo,
   translate,
   type PointEntity,
 } from '../src/index.js';
@@ -3431,6 +3435,400 @@ test('Section VIII: signed areas/volumes, directed & degree angles, cross-ratios
   near(barySolved[1], 0.5);
   near(barySolved[2], 1 / 3);
 });
+
+test('Section IX: logic, geometric relations, strict/relative checks & theorem verification', () => {
+  // 1. isDefined(value, prop?)
+  const A = createPoint('A', 0, 0);
+  const B = createPoint('B', 4, 0);
+  const C = createPoint('C', 0, 3);
+  const tri = createTriangle('ABC', A, B, C);
+  const cir = createCircle('Cir', [1, 2], 5);
+  assert.equal(isDefined(A), true);
+  assert.equal(isDefined(A, 'x'), true);
+  assert.equal(isDefined(tri, 'area'), true);
+  assert.equal(isDefined(tri, 'nonExistentProp'), false);
+  assert.equal(isDefined(cir, 'center.x'), true);
+  assert.equal(isDefined({ num: 1n, den: 3n }), true);
+  assert.equal(isDefined({ num: 1n, den: 0n }), false);
+  assert.equal(isDefined(Number.NaN), false);
+  assert.equal(isDefined(null), false);
+  assert.equal(isDefined({ ...A, x: Number.NaN }), false);
+
+  // 2. isType(entity, kind) with single, comma-separated, array & subtype kinds
+  const pt3 = createPoint('P3', 1, 2, 3);
+  const seg = createLine('AB_seg', A, B, { segment: true });
+  const l3d = createLine3D('L3', [0, 0, 0], [1, 1, 1]);
+  const vec3 = createVector('v3', 1, 2, 3);
+  const ell = createConic({ id: 'E', foci: [[-3, 0], [3, 0]], sumDistances: 10 });
+  const ann = createSector('Ann', [0, 0], 5, 0, Math.PI, { sectorType: 'annulus', innerRadius: 2 });
+  assert.equal(isType(A, 'point'), true);
+  assert.equal(isType(A, 'point2d'), true);
+  assert.equal(isType(A, 'point3d'), false);
+  assert.equal(isType(pt3, 'point3d'), true);
+  assert.equal(isType(seg, 'segment'), true);
+  assert.equal(isType(seg, 'line2d'), true);
+  assert.equal(isType(l3d, 'line3d'), true);
+  assert.equal(isType(l3d, 'line2d,line3d'), true);
+  assert.equal(isType(vec3, ['vector2d', 'vector3d']), true);
+  assert.equal(isType(ell, 'ellipse'), true);
+  assert.equal(isType(ell, 'hyperbola'), false);
+  assert.equal(isType(ann, 'annulus'), true);
+
+  // 3. Variadic 2D & 3D isCollinear & assertRelation('collinear')
+  assert.equal(isCollinear([0, 0], [1, 1], [2, 2], [5, 5]), true);
+  assert.equal(isCollinear([[0, 0], [1, 1], [2, 2], [5, 6]]), false);
+  assert.equal(isCollinear([0, 0, 0], [1, 2, 3], [2, 4, 6], [-1, -2, -3]), true);
+  assert.equal(isCollinear([0, 0, 0], [1, 2, 3], [2, 4, 7]), false);
+  const colRes = assertRelation('collinear', [[0, 0], [2, 0], [5, 1]]);
+  assert.equal(colRes.passed, false);
+  near(colRes.residual, 1);
+
+  // 4. Variadic 2D & 3D isConcyclic & assertRelation('concyclic')
+  assert.equal(isConcyclic([5, 0], [0, 5], [-5, 0], [0, -5], [3, 4]), true);
+  assert.equal(isConcyclic([5, 0], [0, 5], [-5, 0], [0, -5], [3, 5]), false);
+  assert.equal(isConcyclic([0, 0], [1, 0], [2, 0], [3, 0]), false);
+  // 3D coplanar circle in plane z = 2 centered at (0, 0, 2) with radius 5
+  assert.equal(isConcyclic([5, 0, 2], [0, 5, 2], [-5, 0, 2], [3, 4, 2]), true);
+  assert.equal(isConcyclic([5, 0, 2], [0, 5, 2], [-5, 0, 2], [3, 4, 3]), false);
+  assert.equal(assertRelation('concyclic', [[5, 0, 2], [0, 5, 2], [-5, 0, 2], [3, 4, 2]]).passed, true);
+
+  // 5. Variadic 2D & 3D isConcurrent & assertRelation('concurrent')
+  const l1 = createLine('l1', [0, 0], [2, 2]);
+  const l2 = createLine('l2', [0, 2], [2, 0]);
+  const l3 = createLine('l3', [1, 0], [1, 5]);
+  const l4 = createLine('l4', [0, 1], [5, 1]);
+  const l1Dup = createLine('l1d', [0, 0], [4, 4]);
+  const lPar = createLine('lpar', [0, 1], [2, 3]);
+  assert.equal(isConcurrent(l1, l2, l3, l4), true);
+  assert.equal(isConcurrent(l1, l1Dup, l2), true);
+  assert.equal(isConcurrent(l1, lPar, l2), false);
+  // 3D concurrency through (1, 1, 1) and skew failure
+  const d3a = createLine3D('d3a', [1, 1, 1], [1, 0, 0]);
+  const d3b = createLine3D('d3b', [1, 1, 1], [0, 1, 0]);
+  const d3c = createLine3D('d3c', [1, 1, 1], [0, 0, 1]);
+  const d3Skew = createLine3D('d3s', [1, 2, 1], [0, 0, 1]);
+  assert.equal(isConcurrent(d3a, d3b, d3c), true);
+  assert.equal(isConcurrent(d3a, d3b, d3Skew), false);
+  assert.equal(assertRelation('concurrent', [d3a, d3b, d3Skew]).passed, false);
+
+  // 6. isInside & assertRelation('inside') with strict & polygons (2D + 3D)
+  const sph = createSphere('S', [0, 0, 0], 5);
+  assert.equal(isInside([5, 0], createCircle('C0', [0, 0], 5)), true);
+  assert.equal(isInside([5, 0], createCircle('C0', [0, 0], 5), { strict: true }), false);
+  assert.equal(isInside([0, 0], tri, { strict: true }), false);
+  assert.equal(isInside([1, 1], tri, { strict: true }), true);
+  assert.equal(isInside([5, 0, 0], sph, { strict: true }), false);
+  assert.equal(isInside([3, 0, 0], sph, { strict: true }), true);
+  assert.equal(isInside([5, 0], ell), true);
+  assert.equal(isInside([5, 0], ell, { strict: true }), false);
+  const poly = [[0, 0], [4, 0], [4, 4], [0, 4]] as const;
+  assert.equal(isInside([2, 2], poly, { strict: true }), true);
+  assert.equal(isInside([4, 2], poly), true);
+  assert.equal(isInside([4, 2], poly, { strict: true }), false);
+  const poly3d = [[0, 0, 2], [4, 0, 2], [4, 4, 2], [0, 4, 2]] as const;
+  assert.equal(isInside([2, 2, 2], poly3d, { strict: true }), true);
+  assert.equal(isInside([2, 2, 3], poly3d), false);
+  assert.equal(assertRelation('inside', [[4, 2], poly], { strict: true }).passed, false);
+
+  // 7. isPointOnSegment & assertRelation('between' | 'on-segment' | 'midpoint')
+  assert.equal(isPointOnSegment([0, 0], [0, 0], [4, 0]), true);
+  assert.equal(isPointOnSegment([0, 0], [0, 0], [4, 0], { strict: true }), false);
+  assert.equal(isPointOnSegment([2, 0], [0, 0], [4, 0], { strict: true }), true);
+  assert.equal(isPointOnSegment([2, 0], seg, { strict: true }), true);
+  assert.equal(assertRelation('between', [[2, 0], [0, 0], [4, 0]], { strict: true }).passed, true);
+  assert.equal(assertRelation('between', [[4, 0], seg], { strict: true }).passed, false);
+  const midRes = assertRelation('midpoint', [[2, 0], seg]);
+  assert.equal(midRes.passed, true);
+  near(midRes.residual, 0);
+  assert.equal(assertRelation('midpoint', [[1, 2, 3], [0, 0, 0], [2, 4, 6]]).passed, true);
+  const badMid = assertRelation('midpoint', [[1, 2, 4], [0, 0, 0], [2, 4, 6]]);
+  assert.equal(badMid.passed, false);
+  near(badMid.residual, 1);
+
+  // 8. equal-distances, checkValue relative & assertRelation('equal', { relative })
+  assert.equal(checkValue(1000, 1005, { tolerance: 0.01, relative: true }), true);
+  assert.equal(checkValue(1000, 1020, { tolerance: 0.01, relative: true }), false);
+  assert.equal(
+    assertRelation('equal-distances', [[[0, 0], [3, 4]], [[1, 1], [4, 5]]]).passed,
+    true,
+  );
+  assert.equal(
+    assertRelation('equal-distances', [[0, 0], [0, 3], [1, 1], [1, 4]]).passed,
+    true,
+  );
+  assert.equal(
+    assertRelation('equal-distances', [100, 100.5], { tolerance: 0.01, relative: true }).passed,
+    true,
+  );
+
+  // 9. power & equal-power (2D circles & 3D spheres)
+  const cPow = createCircle('CP', [0, 0], 5);
+  assert.equal(assertRelation('power', [[0, 0], cPow, -25]).passed, true);
+  const cA = createCircle('CA', [0, 0], 1); // x^2 + y^2 - 1
+  const cB = createCircle('CB', [4, 0], 3); // (x-4)^2 + y^2 - 9 = x^2 + y^2 - 8x + 7 => radical axis x = 1
+  assert.equal(assertRelation('equal-power', [[1, 5], cA, [1, 5], cB]).passed, true);
+  assert.equal(assertRelation('equal-power', [[[1, 5], cA], [[1, 5], cB]]).passed, true);
+  assert.equal(assertRelation('equal-power', [[2, 5], cA, [2, 5], cB]).passed, false);
+  const s1 = createSphere('S1', [0, 0, 0], 5);
+  assert.equal(assertRelation('power', [[0, 0, 7], s1, 24]).passed, true);
+
+  // 10. bisector (point, line, 2-lines internal & external in 2D & 3D)
+  assert.equal(assertRelation('bisector', [[2, 2], [4, 0], [0, 0], [0, 4]]).passed, true);
+  assert.equal(assertRelation('bisector', [[2, 1], [4, 0], [0, 0], [0, 4]]).passed, false);
+  // External bisector of +x and +y axes at origin is x + y = 0 => point (-2, 2)
+  assert.equal(assertRelation('bisector', [[-2, 2], [4, 0], [0, 0], [0, 4]], { external: true }).passed, true);
+  // 3D internal bisector of right angle along (1,1,0) and (0,1,1) at origin
+  const bisLine = createAngleBisector('bis', [4, 0], [0, 0], [0, 4]);
+  assert.equal(assertRelation('bisector', [bisLine, [4, 0], [0, 0], [0, 4]]).passed, true);
+  const axX = createLine('axX', [0, 0], [1, 0]);
+  const axY = createLine('axY', [0, 0], [0, 1]);
+  assert.equal(assertRelation('bisector', [bisLine, axX, axY]).passed, true);
+  // Orthogonal 3D line through origin is NOT a bisector of Oxyz axes in XY plane
+  const axZ3D = createLine3D('axZ', [0, 0, 0], [0, 0, 1]);
+  const axX3D = createLine3D('axX3', [0, 0, 0], [1, 0, 0]);
+  const axY3D = createLine3D('axY3', [0, 0, 0], [0, 1, 0]);
+  assert.equal(assertRelation('bisector', [axZ3D, axX3D, axY3D]).passed, false);
+
+  // 11. supplementary & orthogonal
+  assert.equal(
+    assertRelation('supplementary', [[1, 0], [0, 0], [1, 1], [1, 0], [0, 0], [-1, 1]]).passed,
+    true,
+  );
+  assert.equal(
+    assertRelation('supplementary', [55, 125], { unit: 'deg' }).passed,
+    true,
+  );
+  assert.equal(
+    assertRelation('supplementary', [60, 110], { unit: 'deg' }).passed,
+    false,
+  );
+  const orthoFail = assertRelation('orthogonal', [axX3D, axZ3D]);
+  assert.equal(orthoFail.passed, true);
+  const nonOrtho = assertRelation('orthogonal', [createLine('d1', [0, 0], [1, 0]), createLine('d2', [0, 0], [1, 1])]);
+  assert.equal(nonOrtho.passed, false);
+  assert.ok(nonOrtho.residual > 0.1);
+});
+
+test('Section VI: transformations, 3D axis rotation, 3D inversion, spiral, glide-reflection, angle-copy, spiral-center, conic/sphere polar & polar-triangle', () => {
+  // 1. translate with VectorInput + plane + conic
+  const p = createPoint('P', 1, 2);
+  const v = createVector('V', 3, -1);
+  const pShift = translate(p, v);
+  near(pShift.x, 4);
+  near(pShift.y, 1);
+
+  const pl = createPlane({ id: 'Pl0', normal: [0, 0, 1], point: [0, 0, 2] });
+  const plShift = translate(pl, [1, 2, 5]);
+  near(computeDistance([0, 0, 7], plShift).value, 0);
+
+  const ell = createConic({ id: 'E', conicType: 'ellipse', center: [0, 0], semiMajor: 5, semiMinor: 3 });
+  const ellShift = translate(ell, [2, -1]);
+  near(ellShift.center.x, 2);
+  near(ellShift.center.y, -1);
+  near(ellShift.semiMajor ?? null, 5);
+  near(ellShift.semiMinor ?? null, 3);
+
+  // 2. rotate: 2D deg, conic, arc, sector + 3D Rodrigues around axis
+  const pRotDeg = rotate(createPoint('R0', 2, 0), 90, { center: [0, 0], unit: 'deg' });
+  near(pRotDeg.x, 0);
+  near(pRotDeg.y, 2);
+
+  const ellRot = rotate(ell, 90, { unit: 'deg' });
+  const ellRotFoci = computeConicFoci(ellRot);
+  near(ellRotFoci[0]!.x, 0);
+  near(Math.abs(ellRotFoci[0]!.y), 4);
+
+  const arc0 = createArc('Arc0', [0, 0], 4, 0, Math.PI / 2);
+  const arcRot = rotate(arc0, Math.PI / 2);
+  near(arcRot.startAngle, Math.PI / 2);
+  near(arcRot.endAngle, Math.PI);
+
+  // 3D rotation of (1, 0, 0) around Y-axis by 90 deg -> (0, 0, -1)
+  const axisY3D = createLine3D('Ay', [0, 0, 0], [0, 1, 0]);
+  const p3Rot = rotate(createPoint('P3', 1, 0, 0), 90, { axis: axisY3D, unit: 'deg' });
+  near(p3Rot.x, 0);
+  near(p3Rot.y, 0);
+  near(p3Rot.z ?? null, -1);
+
+  // 3D rotation of plane z = 0 around X-axis at [0,0,1] by 90 deg -> plane y = 0
+  const plZ0 = createPlane({ id: 'Z0', normal: [0, 0, 1], point: [0, 0, 0] });
+  const plXRot = rotate(plZ0, Math.PI / 2, { point: [0, 0, 0], direction: [1, 0, 0] });
+  near(Math.abs(plXRot.normal[1]), 1);
+  near(computeDistance([3, 0, 5], plXRot).value, 0);
+
+  // 3D rotation of 3D circle
+  const c3 = createCircle({ id: 'C3', center: [0, 0, 0], radius: 3, normal: [0, 0, 1] });
+  const c3Rot = rotate(c3, Math.PI / 2, { center: [0, 0, 0], axis: [1, 0, 0] });
+  near(c3Rot.normal ? Math.abs(c3Rot.normal[1]) : null, 1);
+  near(c3Rot.radius, 3);
+
+  // 3. reflect & homothety on arc, sector, vector, plane, conic
+  const arcRef = reflect(arc0, createLine('Ox', [0, 0], [1, 0]));
+  assert.equal(arcRef.anticlockwise, true);
+  near(arcRef.startAngle, 0);
+  near(arcRef.endAngle, -Math.PI / 2);
+
+  const sec0 = createSector('Sec0', [0, 0], 4, 0, Math.PI / 2, { sectorType: 'annulus', innerRadius: 2 });
+  const secHomNeg = homothety(sec0, [0, 0], -2);
+  near(secHomNeg.radius, 8);
+  near(secHomNeg.innerRadius ?? null, 4);
+  near(secHomNeg.startAngle, Math.PI);
+  near(secHomNeg.endAngle, 1.5 * Math.PI);
+
+  const ellRef = reflect(ellShift, createLine('dYeqX', [0, 0], [1, 1]));
+  near(ellRef.center.x, -1);
+  near(ellRef.center.y, 2);
+
+  // 4. invert: 3D sphere inversion & negative power inversion
+  const sphInv = createSphere('Sinv', [0, 0, 0], 2);
+  const p3Inv = invert(createPoint('P3I', 4, 0, 0), sphInv) as PointEntity;
+  near(p3Inv.x, 1);
+  near(p3Inv.y, 0);
+  near(p3Inv.z ?? null, 0);
+
+  // Negative power k = -4 wrt origin
+  const pNegInv = invert(createPoint('PN', 2, 0), { center: [0, 0], power: -4 }) as PointEntity;
+  near(pNegInv.x, -2);
+  near(pNegInv.y, 0);
+
+  // Plane z = 4 under sphere O(0,0,0), R = 2 -> sphere through origin & (0,0,1), center (0,0,0.5), r = 0.5
+  const plZ4 = createPlane({ id: 'Z4', normal: [0, 0, 1], point: [0, 0, 4] });
+  const sphFromPlane = invert(plZ4, sphInv);
+  assert.equal(sphFromPlane.kind, 'sphere');
+  if (sphFromPlane.kind === 'sphere') {
+    near(sphFromPlane.center.z ?? null, 0.5);
+    near(sphFromPlane.radius, 0.5);
+  }
+  // Sphere through center -> plane
+  const plBack = invert(sphFromPlane as typeof sphInv, sphInv);
+  assert.equal(plBack.kind, 'plane');
+  if (plBack.kind === 'plane') {
+    near(computeDistance([1, 2, 4], plBack).value, 0);
+  }
+
+  // 3D line not through sphere center -> 3D circle
+  const l3Inv = invert(createLine3D('L3I', [2, 0, 0], [0, 1, 1]), sphInv);
+  assert.equal(l3Inv.kind, 'circle');
+  if (l3Inv.kind === 'circle') {
+    near(l3Inv.center.x, 1);
+    near(l3Inv.radius, 1);
+  }
+
+  // Off-plane 3D circle inverted wrt sphere stays a 3D circle on expected inverted points
+  const cOff = createCircle({ id: 'Coff', center: [0, 0, 2], radius: 1, normal: [0, 0, 1] });
+  const cOffInv = invert(cOff, sphInv);
+  assert.equal(cOffInv.kind, 'circle');
+  if (cOffInv.kind === 'circle') {
+    // Points on cOff are (cos t, sin t, 2), dist^2 = 1 + 4 = 5 => image radius = 4/5 = 0.8, center z = 2 * 4/5 = 1.6
+    near(cOffInv.center.z ?? null, 1.6);
+    near(cOffInv.radius, 0.8);
+  }
+
+  // 5. transformGeo: spiral, glide-reflection, angle-copy
+  const spPt = transformGeo(createPoint('SP', 2, 0), {
+    type: 'spiral',
+    center: [0, 0],
+    ratio: 3,
+    angle: 90,
+    unit: 'deg',
+  }) as PointEntity;
+  near(spPt.x, 0);
+  near(spPt.y, 6);
+
+  const glPt = transformGeo(createPoint('GL', 1, 2), {
+    type: 'glide-reflection',
+    axis: createLine('Ox2', [0, 0], [1, 0]),
+    distance: 4,
+  }) as PointEntity;
+  near(glPt.x, 5);
+  near(glPt.y, -2);
+
+  const glPlanePt = transformGeo(createPoint('GL3', 1, 2, 3), {
+    type: 'glide-reflection',
+    axis: createPlane({ id: 'Oxy2', special: 'Oxy' }),
+    vector: [2, -1, 99], // normal component z=99 should be projected out
+  }) as PointEntity;
+  near(glPlanePt.x, 3);
+  near(glPlanePt.y, 1);
+  near(glPlanePt.z ?? null, -3);
+
+  const acPt = transformGeo(createPoint('AC', 3, 0), {
+    type: 'angle-copy',
+    between: [[1, 0], [0, 0], [0, 1]],
+    vertex: [0, 0],
+  }) as PointEntity;
+  near(acPt.x, 0);
+  near(acPt.y, 3);
+
+  // 3D angle-copy: angle between [1,0,0] and [0,0,1] at origin, applied to [0,0,0]+something
+  const ac3Pt = transformGeo(createPoint('AC3', 2, 5, 0), {
+    type: 'angle-copy',
+    between: [[1, 0, 0], [0, 0, 0], [0, 0, 1]],
+    vertex: [0, 0, 0],
+  }) as PointEntity;
+  near(ac3Pt.x, 0);
+  near(ac3Pt.y, 5);
+  near(ac3Pt.z ?? null, 2);
+
+  // 6. Spiral Similarity Center (\GeoSpiralCenter) for 2 segments in 2D and coplanar 3D
+  const sCenter2D = createSimilarityCenter('SS', [1, 0], [3, 0], [0, 2], [0, 6]);
+  // Verify |SC|/|SA| == |CD|/|AB| and angle(S A C) == angle(S B D)
+  const dSA = computeDistance(sCenter2D, [1, 0]).value!;
+  const dSB = computeDistance(sCenter2D, [3, 0]).value!;
+  const dSC = computeDistance(sCenter2D, [0, 2]).value!;
+  const dSD = computeDistance(sCenter2D, [0, 6]).value!;
+  near(dSC / dSA, 4 / 2);
+  near(dSD / dSB, 4 / 2);
+  const angA = computeAngle([1, 0], sCenter2D, [0, 2], { directed: true }).value!;
+  const angB = computeAngle([3, 0], sCenter2D, [0, 6], { directed: true }).value!;
+  near(angA, angB);
+
+  const seg1 = createLine('seg1', [0, 0, 2], [2, 0, 2], { segment: true });
+  const seg2 = createLine('seg2', [1, 2, 2], [1, 6, 2], { segment: true });
+  const sCenter3D = createSimilarityCenter('SS3', seg1, seg2);
+  near(sCenter3D.z ?? null, 2);
+  const r31 = computeDistance(sCenter3D, seg2.p1).value! / computeDistance(sCenter3D, seg1.p1).value!;
+  const r32 = computeDistance(sCenter3D, seg2.p2).value! / computeDistance(sCenter3D, seg1.p2).value!;
+  near(r31, 2);
+  near(r32, 2);
+
+  // 7. Conic Polar & Pole + 3D Sphere Polar Plane & Pole Point
+  const ePolar = createTheoremLine('Epolar', { conic: ell, point: [10, 0] }, 'polar');
+  // x0*x/25 + y0*y/9 = 1 -> 10x/25 = 1 -> x = 2.5
+  near(computeDistance([2.5, 4], ePolar).value, 0);
+  const ePole = createConjugatePoint('Epole', { conic: ell, line: ePolar }, 'pole');
+  near(ePole.x, 10);
+  near(ePole.y, 0);
+
+  const sphP = createSphere('SPole', [1, 2, 3], 4);
+  const plPolar = createPlane({ id: 'PlPolar', polarOf: { sphere: sphP, point: [1, 2, 11] } });
+  // (P - C) = (0, 0, 8), R^2 = 16 -> z - 3 = 16/8 = 2 -> plane z = 5
+  near(computeDistance([9, -4, 5], plPolar).value, 0);
+  const ptPole = createConjugatePoint('PtPole', { sphere: sphP, plane: plPolar }, 'pole');
+  near(ptPole.x, 1);
+  near(ptPole.y, 2);
+  near(ptPole.z ?? null, 11);
+
+  // 8. Polar Triangle wrt Circle and Conic (involution reciprocity)
+  const triOrig = createTriangle('T0', [2, 1], [-1, 3], [0, -2]);
+  const triPolarC = createTriangle({ id: 'TpC', polarOf: { triangle: triOrig, wrt: createCircle('Cu', [0, 0], 2) } });
+  const triPolarC2 = createTriangle({ id: 'TpC2', polarOf: { triangle: triPolarC, wrt: createCircle('Cu', [0, 0], 2) } });
+  near(triPolarC2.vertices[0].x, triOrig.vertices[0].x);
+  near(triPolarC2.vertices[0].y, triOrig.vertices[0].y);
+  near(triPolarC2.vertices[1].x, triOrig.vertices[1].x);
+  near(triPolarC2.vertices[2].y, triOrig.vertices[2].y);
+
+  const triPolarE = createTriangle({ id: 'TpE', polarOf: { triangle: triOrig, conic: ell } });
+  const triPolarE2 = createTriangle({ id: 'TpE2', polarOf: { triangle: triPolarE, conic: ell } });
+  near(triPolarE2.vertices[0].x, triOrig.vertices[0].x);
+  near(triPolarE2.vertices[1].y, triOrig.vertices[1].y);
+  near(triPolarE2.vertices[2].x, triOrig.vertices[2].x);
+
+  // Invalid spiral center when segments represent a pure translation
+  assert.throws(() => createSimilarityCenter('SS_bad', [0, 0], [2, 0], [1, 3], [3, 3]), isFastGeoError);
+});
+
+
 
 
 

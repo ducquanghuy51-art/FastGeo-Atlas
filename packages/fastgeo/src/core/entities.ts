@@ -9,6 +9,7 @@ import {
   validateId,
 } from '../internal/validation/index.js';
 import type {
+  AngleUnit,
   ApolloniusContactMode,
   ArcEntity,
   CircleEntity,
@@ -18,6 +19,7 @@ import type {
   CoordinateSystemKind,
   GeoEntity,
   Identifier,
+  InversionSpec,
   LineEntity,
   MathValue,
   PlaneEntity,
@@ -26,6 +28,8 @@ import type {
   PointEntity,
   RandomPointMode,
   RandomPointsSpec,
+  RotateAxisSpec,
+  RotateOptions,
   SectorEntity,
   SectorKind,
   SimilarityCenterKind,
@@ -40,6 +44,7 @@ import type {
   TriangleVertexKind,
   ValueFormatKind,
   VectorEntity,
+  VectorInput,
 } from '../types/index.js';
 
 export type PointInput = PointEntity | Point2D | Point3D;
@@ -1817,7 +1822,15 @@ export function createSector(
 
 export interface CreateTriangleOptions extends BaseOpts {
   readonly id: Identifier;
-  readonly vertices: readonly [PointInput, PointInput, PointInput];
+  readonly vertices?: readonly [PointInput, PointInput, PointInput] | undefined;
+  readonly polarOf?:
+    | {
+        readonly triangle: TriangleEntity;
+        readonly wrt?: CircleEntity | ConicEntity | undefined;
+        readonly circle?: CircleEntity | undefined;
+        readonly conic?: ConicEntity | undefined;
+      }
+    | undefined;
 }
 
 export function createTriangle(options: CreateTriangleOptions): TriangleEntity;
@@ -1842,14 +1855,52 @@ export function createTriangle(
 
   if (typeof idOrOpts !== 'string') {
     assertPlainObject(idOrOpts, op);
-    rejectUnknownKeys(idOrOpts, ['id', 'vertices', 'meta'], op);
+    rejectUnknownKeys(idOrOpts, ['id', 'vertices', 'polarOf', 'meta'], op);
     const o = idOrOpts as CreateTriangleOptions;
+    id = o.id;
+    meta = o.meta;
+    if (o.polarOf !== undefined) {
+      if (o.vertices !== undefined) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_OPTION,
+          op,
+          'Cannot combine "vertices" with "polarOf".',
+        );
+      }
+      assertPlainObject(o.polarOf, op);
+      rejectUnknownKeys(o.polarOf, ['triangle', 'wrt', 'circle', 'conic'], op);
+      validateEntityKind(o.polarOf.triangle, ['triangle'], op);
+      const wrt = o.polarOf.wrt ?? o.polarOf.circle ?? o.polarOf.conic;
+      if (wrt === undefined) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.MISSING_FIELD,
+          op,
+          'polarOf requires wrt (CircleEntity or ConicEntity).',
+        );
+      }
+      validateEntityKind(wrt, ['circle', 'conic'], op);
+      const validId = validateId(id, op);
+      const [vA, vB, vC] = o.polarOf.triangle.vertices;
+      const sideBC = makeLineFromPoints(`${validId}_BC`, vB, vC, undefined, undefined, op);
+      const sideCA = makeLineFromPoints(`${validId}_CA`, vC, vA, undefined, undefined, op);
+      const sideAB = makeLineFromPoints(`${validId}_AB`, vA, vB, undefined, undefined, op);
+      const poleTarget = (line: LineEntity) =>
+        wrt.kind === 'circle' ? { circle: wrt, line } : { conic: wrt, line };
+      const pAp = createConjugatePoint(`${validId}_A`, poleTarget(sideBC), 'pole');
+      const pBp = createConjugatePoint(`${validId}_B`, poleTarget(sideCA), 'pole');
+      const pCp = createConjugatePoint(`${validId}_C`, poleTarget(sideAB), 'pole');
+      const validMeta = validateMeta(meta, op);
+      return deepFreeze({
+        kind: 'triangle',
+        id: validId,
+        vertices: [pAp, pBp, pCp] as const,
+        ...(validMeta !== undefined ? { meta: validMeta } : {}),
+      });
+    }
     if (!Array.isArray(o.vertices) || o.vertices.length !== 3) {
       throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Triangle requires 3 vertices.');
     }
-    id = o.id;
     verts = o.vertices;
-    meta = o.meta;
   } else {
     id = idOrOpts;
     verts = [A as PointInput, B as PointInput, C as PointInput];
@@ -2552,6 +2603,7 @@ export interface CreatePlaneOptions extends BaseOpts {
   readonly bisector?: readonly [PlaneEntity, PlaneEntity] | undefined;
   readonly bisectorSign?: 1 | -1 | undefined;
   readonly radicalPlane?: readonly [SphereEntity, SphereEntity] | undefined;
+  readonly polarOf?: { readonly sphere: SphereEntity; readonly point: PointInput } | undefined;
 }
 
 export function createPlane(options: CreatePlaneOptions): PlaneEntity;
@@ -2602,6 +2654,7 @@ export function createPlane(
         'bisector',
         'bisectorSign',
         'radicalPlane',
+        'polarOf',
         'meta',
       ],
       op,
@@ -2944,11 +2997,41 @@ export function createPlane(
       } else {
         pt = makePoint(`${validId}_pt`, 0, 0, 0, undefined, op);
       }
+    } else if (o.polarOf !== undefined) {
+      assertPlainObject(o.polarOf, op);
+      rejectUnknownKeys(o.polarOf, ['sphere', 'point'], op);
+      validateEntityKind(o.polarOf.sphere, ['sphere'], op);
+      const sph = o.polarOf.sphere;
+      const pRaw = coercePoint(o.polarOf.point, op, `${validId}_p`);
+      const pz = pRaw.z ?? 0;
+      const cz = sph.center.z ?? 0;
+      const vx = pRaw.x - sph.center.x;
+      const vy = pRaw.y - sph.center.y;
+      const vz = pz - cz;
+      const distSq = vx * vx + vy * vy + vz * vz;
+      if (distSq <= EPSILON * EPSILON) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+          op,
+          'Point coincides with sphere center; polar plane is undefined at infinity.',
+          { reason: 'polar-of-center' },
+        );
+      }
+      nVec = [vx, vy, vz];
+      const scale = (sph.radius * sph.radius) / distSq;
+      pt = makePoint(
+        `${validId}_pt`,
+        sph.center.x + scale * vx,
+        sph.center.y + scale * vy,
+        cz + scale * vz,
+        undefined,
+        op,
+      );
     } else {
       throw new FastGeoError(
         FASTGEO_ERROR_CODES.MISSING_FIELD,
         op,
-        'createPlane requires normal, (p1, p2, p3), (dir1, dir2), coeffs, intercepts, special, perpBisector, tangentTo, parallelTo, perpTo, line, lines, parallelLines, bisector, or radicalPlane.',
+        'createPlane requires normal, (p1, p2, p3), (dir1, dir2), coeffs, intercepts, special, perpBisector, tangentTo, parallelTo, perpTo, line, lines, parallelLines, bisector, radicalPlane, or polarOf.',
       );
     }
   } else {
@@ -6576,12 +6659,36 @@ export function createTheoremLine(
     }
     case 'polar': {
       assertPlainObject(target, op);
-      const t = target as { readonly circle: CircleEntity; readonly point: PointInput };
-      validateEntityKind(t.circle, ['circle'], op);
+      const t = target as {
+        readonly circle?: CircleEntity | undefined;
+        readonly conic?: ConicEntity | undefined;
+        readonly target?: CircleEntity | ConicEntity | undefined;
+        readonly point: PointInput;
+      };
+      const geoTarget = t.circle ?? t.conic ?? t.target;
+      if (geoTarget === undefined) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'polar requires { circle | conic, point }.');
+      }
+      validateEntityKind(geoTarget, ['circle', 'conic'], op);
       const P = coercePoint(t.point, op, 'point');
-      const cx = t.circle.center.x;
-      const cy = t.circle.center.y;
-      const r = t.circle.radius;
+      if (geoTarget.kind === 'conic') {
+        const [A, B, C, D, E, F] = conicToCoefficients(geoTarget, op);
+        const a = A * P.x + (B / 2) * P.y + D / 2;
+        const b = (B / 2) * P.x + C * P.y + E / 2;
+        const c = (D / 2) * P.x + (E / 2) * P.y + F;
+        if (Math.hypot(a, b) <= EPSILON) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+            op,
+            'Polar of conic center is the line at infinity.',
+            { reason: 'polar-of-center' },
+          );
+        }
+        return makeLineFromCoeffs(validId, a, b, c, options.meta, op);
+      }
+      const cx = geoTarget.center.x;
+      const cy = geoTarget.center.y;
+      const r = geoTarget.radius;
       const a = P.x - cx;
       const b = P.y - cy;
       if (Math.hypot(a, b) <= EPSILON) {
@@ -7564,7 +7671,85 @@ export function createTheoremLine(
 export type ConjugateTarget =
   | { readonly triangle: TriangleEntity; readonly point: PointInput }
   | { readonly a: PointInput; readonly b: PointInput; readonly c: PointInput }
-  | { readonly circle: CircleEntity; readonly line: LineEntity };
+  | { readonly circle: CircleEntity; readonly line: LineEntity }
+  | { readonly conic: ConicEntity; readonly line: LineEntity }
+  | { readonly sphere: SphereEntity; readonly plane: PlaneEntity };
+
+function conicToCoefficients(
+  conic: ConicEntity,
+  op: string,
+): readonly [number, number, number, number, number, number] {
+  if (conic.coefficients) return conic.coefficients;
+  const cx = conic.center.x;
+  const cy = conic.center.y;
+  const theta = conic.rotation ?? 0;
+  const cos = Math.cos(theta);
+  const sin = Math.sin(theta);
+  const uc = -(cos * cx + sin * cy);
+  const vc = sin * cx - cos * cy;
+  if (conic.conicType === 'ellipse' || conic.conicType === 'hyperbola') {
+    const a = conic.semiMajor;
+    const b = conic.semiMinor;
+    if (a === undefined || b === undefined || a <= EPSILON || b <= EPSILON) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Conic lacks semiMajor/semiMinor.');
+    }
+    const alpha = 1 / (a * a);
+    const beta = conic.conicType === 'ellipse' ? 1 / (b * b) : -1 / (b * b);
+    return [
+      alpha * cos * cos + beta * sin * sin,
+      2 * (alpha - beta) * cos * sin,
+      alpha * sin * sin + beta * cos * cos,
+      2 * (alpha * cos * uc - beta * sin * vc),
+      2 * (alpha * sin * uc + beta * cos * vc),
+      alpha * uc * uc + beta * vc * vc - 1,
+    ];
+  }
+  if (conic.conicType === 'parabola') {
+    const f = conic.focalLength;
+    if (f === undefined || Math.abs(f) <= EPSILON) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Parabola lacks focalLength.');
+    }
+    return [
+      sin * sin,
+      -2 * cos * sin,
+      cos * cos,
+      -2 * vc * sin - 4 * f * cos,
+      2 * vc * cos - 4 * f * sin,
+      vc * vc - 4 * f * uc,
+    ];
+  }
+  throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'General conic requires coefficients.');
+}
+
+function solve3x3(
+  m: readonly [readonly [number, number, number], readonly [number, number, number], readonly [number, number, number]],
+  rhs: readonly [number, number, number],
+): readonly [number, number, number] | null {
+  const a00 = m[0][0], a01 = m[0][1], a02 = m[0][2];
+  const a10 = m[1][0], a11 = m[1][1], a12 = m[1][2];
+  const a20 = m[2][0], a21 = m[2][1], a22 = m[2][2];
+  const c00 = a11 * a22 - a12 * a21;
+  const c01 = -(a10 * a22 - a12 * a20);
+  const c02 = a10 * a21 - a11 * a20;
+  const c10 = -(a01 * a22 - a02 * a21);
+  const c11 = a00 * a22 - a02 * a20;
+  const c12 = -(a00 * a21 - a01 * a20);
+  const c20 = a01 * a12 - a02 * a11;
+  const c21 = -(a00 * a12 - a02 * a10);
+  const c22 = a00 * a11 - a01 * a10;
+  const det = a00 * c00 + a01 * c01 + a02 * c02;
+  const scale = Math.max(
+    1e-15,
+    Math.hypot(a00, a01, a02) * Math.hypot(a10, a11, a12) * Math.hypot(a20, a21, a22),
+  );
+  if (Math.abs(det) <= 1e-12 * scale) return null;
+  const [b0, b1, b2] = rhs;
+  return [
+    (c00 * b0 + c10 * b1 + c20 * b2) / det,
+    (c01 * b0 + c11 * b1 + c21 * b2) / det,
+    (c02 * b0 + c12 * b1 + c22 * b2) / det,
+  ];
+}
 
 export function createConjugatePoint(
   id: Identifier,
@@ -7631,13 +7816,76 @@ export function createConjugatePoint(
       return makePoint(validId, x, y, undefined, options.meta, op);
     }
     case 'pole': {
-      const t = target as { readonly circle: CircleEntity; readonly line: LineEntity };
+      const t = target as {
+        readonly circle?: CircleEntity | undefined;
+        readonly conic?: ConicEntity | undefined;
+        readonly sphere?: SphereEntity | undefined;
+        readonly line?: LineEntity | undefined;
+        readonly plane?: PlaneEntity | undefined;
+      };
+      if (t.sphere !== undefined || t.plane !== undefined) {
+        validateEntityKind(t.sphere, ['sphere'], op);
+        validateEntityKind(t.plane, ['plane'], op);
+        const s = t.sphere!;
+        const pl = t.plane!;
+        const cx = s.center.x;
+        const cy = s.center.y;
+        const cz = s.center.z ?? 0;
+        const [nx, ny, nz] = pl.normal;
+        const distVal = nx * cx + ny * cy + nz * cz + pl.d;
+        const nLen = Math.hypot(nx, ny, nz);
+        if (Math.abs(distVal) <= EPSILON * Math.max(1, nLen)) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+            op,
+            'Plane passes through sphere center; pole is at infinity.',
+            { reason: 'plane-through-center' },
+          );
+        }
+        const r2 = s.radius * s.radius;
+        return makePoint(
+          validId,
+          cx - (nx * r2) / distVal,
+          cy - (ny * r2) / distVal,
+          cz - (nz * r2) / distVal,
+          options.meta,
+          op,
+        );
+      }
+      if (t.conic !== undefined) {
+        validateEntityKind(t.conic, ['conic'], op);
+        validateEntityKind(t.line, ['line'], op);
+        const [A, B, C, D, E, F] = conicToCoefficients(t.conic, op);
+        const sol = solve3x3(
+          [
+            [A, B / 2, D / 2],
+            [B / 2, C, E / 2],
+            [D / 2, E / 2, F],
+          ],
+          [t.line!.a, t.line!.b, t.line!.c],
+        );
+        if (!sol) {
+          throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Degenerate conic for pole.');
+        }
+        const [px, py, pz] = sol;
+        if (Math.abs(pz) <= 1e-11 * Math.hypot(px, py, pz)) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+            op,
+            'Line passes through conic center; pole is at infinity.',
+            { reason: 'line-through-center' },
+          );
+        }
+        return makePoint(validId, px / pz, py / pz, undefined, options.meta, op);
+      }
       validateEntityKind(t.circle, ['circle'], op);
       validateEntityKind(t.line, ['line'], op);
-      const cx = t.circle.center.x;
-      const cy = t.circle.center.y;
-      const r = t.circle.radius;
-      const d = t.line.a * cx + t.line.b * cy + t.line.c;
+      const cir = t.circle!;
+      const ln = t.line!;
+      const cx = cir.center.x;
+      const cy = cir.center.y;
+      const r = cir.radius;
+      const d = ln.a * cx + ln.b * cy + ln.c;
       if (Math.abs(d) <= EPSILON) {
         throw new FastGeoError(
           FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
@@ -7648,8 +7896,8 @@ export function createConjugatePoint(
       }
       return makePoint(
         validId,
-        cx - (t.line.a * r * r) / d,
-        cy - (t.line.b * r * r) / d,
+        cx - (ln.a * r * r) / d,
+        cy - (ln.b * r * r) / d,
         undefined,
         options.meta,
         op,
@@ -8631,17 +8879,282 @@ export function generateRandomPointsInternal(
   );
 }
 
+export type SpiralSegmentSpec = LineEntity | readonly [PointInput, PointInput];
+
+export interface SpiralCenterObjectTarget {
+  readonly a?: PointInput | undefined;
+  readonly b?: PointInput | undefined;
+  readonly c?: PointInput | undefined;
+  readonly d?: PointInput | undefined;
+  readonly segment1?: SpiralSegmentSpec | undefined;
+  readonly segment2?: SpiralSegmentSpec | undefined;
+}
+
+function resolveSegmentEndpoints(
+  seg: SpiralSegmentSpec,
+  op: string,
+  label: string,
+): readonly [PointEntity, PointEntity] {
+  if (Array.isArray(seg)) {
+    if (seg.length !== 2) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, `${label} must be a 2-tuple [P1, P2].`);
+    }
+    return [coercePoint(seg[0], op, `${label}_1`), coercePoint(seg[1], op, `${label}_2`)];
+  }
+  validateEntityKind(seg, ['line'], op);
+  return [(seg as LineEntity).p1, (seg as LineEntity).p2];
+}
+
+function computeSpiralSimilarityCenterPoint(
+  id: Identifier,
+  A: PointEntity,
+  B: PointEntity,
+  C: PointEntity,
+  D: PointEntity,
+  meta: Readonly<Record<string, unknown>> | undefined,
+  op: string,
+): PointEntity {
+  const hasZ = A.z !== undefined || B.z !== undefined || C.z !== undefined || D.z !== undefined;
+  const az = A.z ?? 0;
+  const bz = B.z ?? 0;
+  const cz = C.z ?? 0;
+  const dz = D.z ?? 0;
+  const ab: readonly [number, number, number] = [B.x - A.x, B.y - A.y, bz - az];
+  const cd: readonly [number, number, number] = [D.x - C.x, D.y - C.y, dz - cz];
+  const lenAB = Math.hypot(ab[0], ab[1], ab[2]);
+  const lenCD = Math.hypot(cd[0], cd[1], cd[2]);
+  if (lenAB <= EPSILON || lenCD <= EPSILON) {
+    throw new FastGeoError(
+      FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+      op,
+      'Spiral center requires two non-degenerate segments.',
+      { reason: 'degenerate-segment' },
+    );
+  }
+
+  let ax = A.x, ay = A.y;
+  let bx = B.x, by = B.y;
+  let cx = C.x, cy = C.y;
+  let dx = D.x, dy = D.y;
+  let e1: readonly [number, number, number] | null = null;
+  let e2: readonly [number, number, number] | null = null;
+
+  if (hasZ) {
+    const cr = [
+      ab[1] * cd[2] - ab[2] * cd[1],
+      ab[2] * cd[0] - ab[0] * cd[2],
+      ab[0] * cd[1] - ab[1] * cd[0],
+    ] as const;
+    const ac: readonly [number, number, number] = [C.x - A.x, C.y - A.y, cz - az];
+    const crLen = Math.hypot(cr[0], cr[1], cr[2]);
+    let normal: readonly [number, number, number];
+    if (crLen > EPSILON * Math.max(lenAB, lenCD)) {
+      normal = [cr[0] / crLen, cr[1] / crLen, cr[2] / crLen];
+      const coplanar = Math.abs(ac[0] * normal[0] + ac[1] * normal[1] + ac[2] * normal[2]);
+      if (coplanar > 1e-6 * Math.max(1, lenAB, lenCD, Math.hypot(ac[0], ac[1], ac[2]))) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+          op,
+          'Segments are non-coplanar; 2D spiral center is undefined.',
+          { reason: 'non-coplanar-segments' },
+        );
+      }
+    } else {
+      // Parallel coplanar segments in 3D: build plane using ac
+      const cr2 = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+      ] as const;
+      const cr2Len = Math.hypot(cr2[0], cr2[1], cr2[2]);
+      if (cr2Len > EPSILON) {
+        normal = [cr2[0] / cr2Len, cr2[1] / cr2Len, cr2[2] / cr2Len];
+      } else {
+        // Collinear 3D segments: pick any orthogonal normal
+        const cand: readonly [number, number, number] = Math.abs(ab[0]) < 0.9 * lenAB ? [1, 0, 0] : [0, 1, 0];
+        const cr3 = [
+          ab[1] * cand[2] - ab[2] * cand[1],
+          ab[2] * cand[0] - ab[0] * cand[2],
+          ab[0] * cand[1] - ab[1] * cand[0],
+        ] as const;
+        const cr3Len = Math.hypot(cr3[0], cr3[1], cr3[2]);
+        normal = [cr3[0] / cr3Len, cr3[1] / cr3Len, cr3[2] / cr3Len];
+      }
+    }
+    e1 = [ab[0] / lenAB, ab[1] / lenAB, ab[2] / lenAB];
+    e2 = [
+      normal[1] * e1[2] - normal[2] * e1[1],
+      normal[2] * e1[0] - normal[0] * e1[2],
+      normal[0] * e1[1] - normal[1] * e1[0],
+    ];
+    const proj = (pt: PointEntity): readonly [number, number] => {
+      const px = pt.x - A.x;
+      const py = pt.y - A.y;
+      const pz = (pt.z ?? 0) - az;
+      return [px * e1![0] + py * e1![1] + pz * e1![2], px * e2![0] + py * e2![1] + pz * e2![2]];
+    };
+    [ax, ay] = proj(A);
+    [bx, by] = proj(B);
+    [cx, cy] = proj(C);
+    [dx, dy] = proj(D);
+  }
+
+  // Complex arithmetic: s = (b*c - a*d) / ((b - a) - (d - c))
+  const dr = (bx - ax) - (dx - cx);
+  const di = (by - ay) - (dy - cy);
+  const denom = dr * dr + di * di;
+  if (denom <= EPSILON * EPSILON * Math.max(1, lenAB * lenAB, lenCD * lenCD)) {
+    throw new FastGeoError(
+      FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+      op,
+      'Translationally equal segments (AB = CD) have no finite spiral similarity center.',
+      { reason: 'parallel-equal-segments' },
+    );
+  }
+  const nr = (bx * cx - by * cy) - (ax * dx - ay * dy);
+  const ni = (bx * cy + by * cx) - (ax * dy + ay * dx);
+  const sx = (nr * dr + ni * di) / denom;
+  const sy = (ni * dr - nr * di) / denom;
+
+  if (hasZ && e1 && e2) {
+    return makePoint(
+      id,
+      A.x + sx * e1[0] + sy * e2[0],
+      A.y + sx * e1[1] + sy * e2[1],
+      az + sx * e1[2] + sy * e2[2],
+      meta,
+      op,
+    );
+  }
+  return makePoint(id, sx, sy, undefined, meta, op);
+}
+
 /**
- * External (`'external'`, default) or internal (`'internal'`) homothety/similarity center of two circles or two spheres.
+ * Similarity center:
+ * - External (`'external'`, default) or internal (`'internal'`) homothety center of two circles or two spheres.
+ * - Direct spiral similarity center (`'spiral' | 'direct'`) sending segment `AB` (or `seg1`) to `CD` (or `seg2`).
  */
 export function createSimilarityCenter(
   id: Identifier,
   c1: CircleEntity | SphereEntity,
   c2: CircleEntity | SphereEntity,
-  options: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined } = {},
+  options?: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined },
+): PointEntity;
+export function createSimilarityCenter(
+  id: Identifier,
+  seg1: SpiralSegmentSpec,
+  seg2: SpiralSegmentSpec,
+  options?: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined },
+): PointEntity;
+export function createSimilarityCenter(
+  id: Identifier,
+  target: SpiralCenterObjectTarget,
+  options?: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined },
+): PointEntity;
+export function createSimilarityCenter(
+  id: Identifier,
+  a: PointInput,
+  b: PointInput,
+  c: PointInput,
+  d: PointInput,
+  options?: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined },
+): PointEntity;
+export function createSimilarityCenter(
+  id: Identifier,
+  arg1: CircleEntity | SphereEntity | SpiralSegmentSpec | SpiralCenterObjectTarget | PointInput,
+  arg2?: CircleEntity | SphereEntity | SpiralSegmentSpec | (BaseOpts & { readonly kind?: SimilarityCenterKind | undefined }) | PointInput,
+  arg3?: (BaseOpts & { readonly kind?: SimilarityCenterKind | undefined }) | PointInput,
+  arg4?: PointInput,
+  arg5?: BaseOpts & { readonly kind?: SimilarityCenterKind | undefined },
 ): PointEntity {
   const op = 'createSimilarityCenter';
   const validId = validateId(id, op);
+
+  // Form: createSimilarityCenter(id, A, B, C, D, options?)
+  if (arg4 !== undefined) {
+    const opts = arg5 ?? {};
+    assertPlainObject(opts, op);
+    rejectUnknownKeys(opts, ['kind', 'meta'], op);
+    const kind = opts.kind ?? 'spiral';
+    if (kind !== 'spiral' && kind !== 'direct') {
+      throw new FastGeoError(
+        FASTGEO_ERROR_CODES.INVALID_OPTION,
+        op,
+        `Invalid segment similarity center kind "${String(kind)}" (expected 'spiral' or 'direct').`,
+      );
+    }
+    const pA = coercePoint(arg1 as PointInput, op, `${validId}_A`);
+    const pB = coercePoint(arg2 as PointInput, op, `${validId}_B`);
+    const pC = coercePoint(arg3 as PointInput, op, `${validId}_C`);
+    const pD = coercePoint(arg4, op, `${validId}_D`);
+    return computeSpiralSimilarityCenterPoint(validId, pA, pB, pC, pD, opts.meta, op);
+  }
+
+  // Form: createSimilarityCenter(id, { a, b, c, d } | { segment1, segment2 }, options?)
+  if (
+    arg1 !== null &&
+    typeof arg1 === 'object' &&
+    !Array.isArray(arg1) &&
+    !('kind' in arg1)
+  ) {
+    assertPlainObject(arg1, op);
+    rejectUnknownKeys(arg1, ['a', 'b', 'c', 'd', 'segment1', 'segment2'], op);
+    const obj = arg1 as SpiralCenterObjectTarget;
+    const opts = (arg2 ?? {}) as BaseOpts & { readonly kind?: SimilarityCenterKind | undefined };
+    assertPlainObject(opts, op);
+    rejectUnknownKeys(opts, ['kind', 'meta'], op);
+    const kind = opts.kind ?? 'spiral';
+    if (kind !== 'spiral' && kind !== 'direct') {
+      throw new FastGeoError(
+        FASTGEO_ERROR_CODES.INVALID_OPTION,
+        op,
+        `Invalid segment similarity center kind "${String(kind)}" (expected 'spiral' or 'direct').`,
+      );
+    }
+    let pA: PointEntity, pB: PointEntity, pC: PointEntity, pD: PointEntity;
+    if (obj.segment1 !== undefined && obj.segment2 !== undefined) {
+      [pA, pB] = resolveSegmentEndpoints(obj.segment1, op, 'segment1');
+      [pC, pD] = resolveSegmentEndpoints(obj.segment2, op, 'segment2');
+    } else if (obj.a !== undefined && obj.b !== undefined && obj.c !== undefined && obj.d !== undefined) {
+      pA = coercePoint(obj.a, op, `${validId}_a`);
+      pB = coercePoint(obj.b, op, `${validId}_b`);
+      pC = coercePoint(obj.c, op, `${validId}_c`);
+      pD = coercePoint(obj.d, op, `${validId}_d`);
+    } else {
+      throw new FastGeoError(
+        FASTGEO_ERROR_CODES.MISSING_FIELD,
+        op,
+        'Segment spiral center requires { segment1, segment2 } or { a, b, c, d }.',
+      );
+    }
+    return computeSpiralSimilarityCenterPoint(validId, pA, pB, pC, pD, opts.meta, op);
+  }
+
+  // Form: createSimilarityCenter(id, seg1, seg2, options?) when not circle/sphere pair
+  const isCircleOrSphere = (v: unknown): v is CircleEntity | SphereEntity =>
+    v !== null && typeof v === 'object' && !Array.isArray(v) && 'kind' in v && ((v as { kind: unknown }).kind === 'circle' || (v as { kind: unknown }).kind === 'sphere');
+
+  if (!isCircleOrSphere(arg1) && !isCircleOrSphere(arg2)) {
+    const opts = (arg3 ?? {}) as BaseOpts & { readonly kind?: SimilarityCenterKind | undefined };
+    assertPlainObject(opts, op);
+    rejectUnknownKeys(opts, ['kind', 'meta'], op);
+    const kind = opts.kind ?? 'spiral';
+    if (kind !== 'spiral' && kind !== 'direct') {
+      throw new FastGeoError(
+        FASTGEO_ERROR_CODES.INVALID_OPTION,
+        op,
+        `Invalid segment similarity center kind "${String(kind)}" (expected 'spiral' or 'direct').`,
+      );
+    }
+    const [pA, pB] = resolveSegmentEndpoints(arg1 as SpiralSegmentSpec, op, 'segment1');
+    const [pC, pD] = resolveSegmentEndpoints(arg2 as SpiralSegmentSpec, op, 'segment2');
+    return computeSpiralSimilarityCenterPoint(validId, pA, pB, pC, pD, opts.meta, op);
+  }
+
+  // Existing form: 2 circles or 2 spheres
+  const c1 = arg1 as CircleEntity | SphereEntity;
+  const c2 = arg2 as CircleEntity | SphereEntity;
+  const options = (arg3 ?? {}) as BaseOpts & { readonly kind?: SimilarityCenterKind | undefined };
   validateEntityKind(c1, ['circle', 'sphere'], op);
   validateEntityKind(c2, ['circle', 'sphere'], op);
   if (c1.kind !== c2.kind) {
@@ -9086,6 +9599,31 @@ export function createArcMidpoint(
 // 2c: 6 Geometric Transformations
 // ============================================================================
 
+function transformConicAffine(
+  conic: ConicEntity,
+  // Inverse affine substitution: old (x, y) = (p0 + p1*x' + p2*y', q0 + q1*x' + q2*y')
+  p0: number,
+  p1: number,
+  p2: number,
+  q0: number,
+  q1: number,
+  q2: number,
+  op: string,
+): ConicEntity {
+  const [A, B, C, D, E, F] = conicToCoefficients(conic, op);
+  const Ap = A * p1 * p1 + B * p1 * q1 + C * q1 * q1;
+  const Bp = 2 * A * p1 * p2 + B * (p1 * q2 + p2 * q1) + 2 * C * q1 * q2;
+  const Cp = A * p2 * p2 + B * p2 * q2 + C * q2 * q2;
+  const Dp = 2 * A * p0 * p1 + B * (p0 * q1 + p1 * q0) + 2 * C * q0 * q1 + D * p1 + E * q1;
+  const Ep = 2 * A * p0 * p2 + B * (p0 * q2 + p2 * q0) + 2 * C * q0 * q2 + D * p2 + E * q2;
+  const Fp = A * p0 * p0 + B * p0 * q0 + C * q0 * q0 + D * p0 + E * q0 + F;
+  return createConic({
+    id: conic.id,
+    coefficients: [Ap, Bp, Cp, Dp, Ep, Fp],
+    ...(conic.meta !== undefined ? { meta: conic.meta } : {}),
+  });
+}
+
 function mapEntityPoints(
   entity: GeoEntity,
   fn: (p: PointEntity) => PointEntity,
@@ -9135,11 +9673,28 @@ function mapEntityPoints(
   }
 }
 
-export function translate<T extends GeoEntity>(entity: T, dx: number, dy: number, dz?: number): T {
+export function translate<T extends GeoEntity>(entity: T, vector: VectorInput): T;
+export function translate<T extends GeoEntity>(entity: T, dx: number, dy: number, dz?: number): T;
+export function translate<T extends GeoEntity>(
+  entity: T,
+  dxOrVector: number | VectorInput,
+  dy?: number,
+  dz?: number,
+): T {
   const op = 'translate';
-  const fdx = validateFinite(dx, op, 'dx');
-  const fdy = validateFinite(dy, op, 'dy');
-  const fdz = dz !== undefined ? validateFinite(dz, op, 'dz') : undefined;
+  let fdx: number;
+  let fdy: number;
+  let fdz: number | undefined;
+  if (typeof dxOrVector === 'number') {
+    fdx = validateFinite(dxOrVector, op, 'dx');
+    fdy = validateFinite(dy, op, 'dy');
+    fdz = dz !== undefined ? validateFinite(dz, op, 'dz') : undefined;
+  } else {
+    const v = extractDirection3D(dxOrVector, op);
+    fdx = v.vec[0];
+    fdy = v.vec[1];
+    fdz = v.hasZ ? v.vec[2] : undefined;
+  }
 
   if (entity.kind === 'vector') {
     const newOrigin = entity.origin
@@ -9157,6 +9712,22 @@ export function translate<T extends GeoEntity>(entity: T, dx: number, dy: number
       meta: entity.meta,
     }) as T;
   }
+  if (entity.kind === 'plane') {
+    const newPt = makePoint(
+      entity.point.id,
+      entity.point.x + fdx,
+      entity.point.y + fdy,
+      (entity.point.z ?? 0) + (fdz ?? 0),
+      entity.point.meta,
+      op,
+    );
+    return createPlane(entity.id, newPt, entity.normal, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
+  }
+  if (entity.kind === 'conic') {
+    return transformConicAffine(entity, -fdx, 1, 0, -fdy, 0, 1, op) as T;
+  }
 
   return mapEntityPoints(
     entity,
@@ -9173,59 +9744,259 @@ export function translate<T extends GeoEntity>(entity: T, dx: number, dy: number
   ) as T;
 }
 
+export type RotateTarget = PointInput | LineEntity | RotateAxisSpec | RotateOptions;
+
+function isEntityOfKind<K extends GeoEntity['kind']>(
+  val: unknown,
+  kind: K,
+): val is Extract<GeoEntity, { readonly kind: K }> {
+  return (
+    val !== null &&
+    typeof val === 'object' &&
+    !Array.isArray(val) &&
+    'kind' in val &&
+    (val as { readonly kind?: unknown }).kind === kind
+  );
+}
+
+function isRotateAxisObject(val: unknown): val is RotateAxisSpec {
+  return (
+    val !== null &&
+    typeof val === 'object' &&
+    !Array.isArray(val) &&
+    'point' in val &&
+    'direction' in val &&
+    !('kind' in val)
+  );
+}
+
+function isRotateOptionsObject(val: unknown): val is RotateOptions {
+  return (
+    val !== null &&
+    typeof val === 'object' &&
+    !Array.isArray(val) &&
+    !('kind' in val) &&
+    !('point' in val && 'direction' in val)
+  );
+}
+
+function resolveRotationAxis3D(
+  centerOrTarget: RotateTarget | undefined,
+  op: string,
+): {
+  readonly is3D: boolean;
+  readonly ox: number;
+  readonly oy: number;
+  readonly oz: number;
+  readonly ux: number;
+  readonly uy: number;
+  readonly uz: number;
+  readonly unit: AngleUnit;
+} {
+  let centerInput: PointInput = [0, 0];
+  let axisSpec: LineEntity | VectorEntity | Point3D | RotateAxisSpec | undefined;
+  let unit: AngleUnit = 'rad';
+
+  if (centerOrTarget !== undefined) {
+    if (isEntityOfKind(centerOrTarget, 'line') || isRotateAxisObject(centerOrTarget)) {
+      axisSpec = centerOrTarget;
+    } else if (isRotateOptionsObject(centerOrTarget)) {
+      assertPlainObject(centerOrTarget, op);
+      rejectUnknownKeys(centerOrTarget, ['center', 'axis', 'unit'], op);
+      if (centerOrTarget.center !== undefined) centerInput = centerOrTarget.center;
+      axisSpec = centerOrTarget.axis;
+      if (centerOrTarget.unit !== undefined) {
+        if (centerOrTarget.unit !== 'rad' && centerOrTarget.unit !== 'deg') {
+          throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_OPTION, op, 'unit must be "rad" or "deg".');
+        }
+        unit = centerOrTarget.unit;
+      }
+    } else {
+      centerInput = centerOrTarget as PointInput;
+    }
+  }
+
+  if (axisSpec === undefined) {
+    const c = coercePoint(centerInput, op, 'center');
+    return { is3D: false, ox: c.x, oy: c.y, oz: c.z ?? 0, ux: 0, uy: 0, uz: 1, unit };
+  }
+
+  let originPt: PointEntity;
+  let dx: number, dy: number, dz: number;
+  if (isEntityOfKind(axisSpec, 'line')) {
+    originPt = axisSpec.p1;
+    const dvec = lineDirection3DVec(axisSpec, op);
+    dx = dvec[0];
+    dy = dvec[1];
+    dz = dvec[2];
+  } else if (isRotateAxisObject(axisSpec)) {
+    originPt = coercePoint(axisSpec.point, op, 'axis.point');
+    const dir = extractDirection3D(axisSpec.direction, op);
+    dx = dir.vec[0];
+    dy = dir.vec[1];
+    dz = dir.vec[2];
+  } else if (isEntityOfKind(axisSpec, 'vector')) {
+    originPt = axisSpec.origin ?? coercePoint(centerInput, op, 'center');
+    dx = axisSpec.dx;
+    dy = axisSpec.dy;
+    dz = axisSpec.dz ?? 0;
+  } else if (Array.isArray(axisSpec)) {
+    if (axisSpec.length !== 3) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, '3D rotation axis direction must be a 3-tuple.');
+    }
+    originPt = coercePoint(centerInput, op, 'center');
+    dx = validateFinite(axisSpec[0], op, 'axis[0]');
+    dy = validateFinite(axisSpec[1], op, 'axis[1]');
+    dz = validateFinite(axisSpec[2], op, 'axis[2]');
+  } else {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Invalid rotation axis specification.');
+  }
+
+  const len = Math.hypot(dx, dy, dz);
+  if (len <= EPSILON) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Rotation axis direction cannot be zero.');
+  }
+  return {
+    is3D: true,
+    ox: originPt.x,
+    oy: originPt.y,
+    oz: originPt.z ?? 0,
+    ux: dx / len,
+    uy: dy / len,
+    uz: dz / len,
+    unit,
+  };
+}
+
 export function rotate<T extends GeoEntity>(
   entity: T,
-  angleRad: number,
-  center: PointInput = [0, 0],
+  angle: number,
+  centerOrTarget: RotateTarget = [0, 0],
 ): T {
   const op = 'rotate';
-  const theta = validateFinite(angleRad, op, 'angleRad');
-  const c = coercePoint(center, op, 'center');
+  const rawAngle = validateFinite(angle, op, 'angleRad');
+  const { is3D, ox, oy, oz, ux, uy, uz, unit } = resolveRotationAxis3D(centerOrTarget, op);
+  const theta = unit === 'deg' ? (rawAngle * Math.PI) / 180 : rawAngle;
   const cos = Math.cos(theta);
   const sin = Math.sin(theta);
 
-  const rotPt = (p: PointEntity): PointEntity => {
-    const rx = p.x - c.x;
-    const ry = p.y - c.y;
-    return makePoint(p.id, c.x + rx * cos - ry * sin, c.y + rx * sin + ry * cos, p.z, p.meta, op);
+  if (!is3D) {
+    const rotPt = (p: PointEntity): PointEntity => {
+      const rx = p.x - ox;
+      const ry = p.y - oy;
+      return makePoint(p.id, ox + rx * cos - ry * sin, oy + rx * sin + ry * cos, p.z, p.meta, op);
+    };
+    if (entity.kind === 'arc') {
+      return createArc(
+        entity.id,
+        rotPt(entity.center),
+        entity.radius,
+        entity.startAngle + theta,
+        entity.endAngle + theta,
+        { anticlockwise: entity.anticlockwise, meta: entity.meta },
+      ) as T;
+    }
+    if (entity.kind === 'sector') {
+      return createSector(
+        entity.id,
+        rotPt(entity.center),
+        entity.radius,
+        entity.startAngle + theta,
+        entity.endAngle + theta,
+        {
+          anticlockwise: entity.anticlockwise,
+          sectorType: entity.sectorType,
+          innerRadius: entity.innerRadius,
+          meta: entity.meta,
+        },
+      ) as T;
+    }
+    if (entity.kind === 'vector') {
+      return createVector(
+        entity.id,
+        entity.dx * cos - entity.dy * sin,
+        entity.dx * sin + entity.dy * cos,
+        entity.dz,
+        { origin: entity.origin ? rotPt(entity.origin) : undefined, meta: entity.meta },
+      ) as T;
+    }
+    if (entity.kind === 'plane') {
+      const [nx, ny, nz] = entity.normal;
+      const rPt = rotPt(entity.point);
+      return createPlane(
+        entity.id,
+        makePoint(rPt.id, rPt.x, rPt.y, rPt.z ?? 0, rPt.meta, op),
+        [nx * cos - ny * sin, nx * sin + ny * cos, nz],
+        { ...(entity.meta !== undefined ? { meta: entity.meta } : {}) },
+      ) as T;
+    }
+    if (entity.kind === 'conic') {
+      // Inverse rotation by -theta around (ox, oy):
+      // x = ox + cos*(x' - ox) + sin*(y' - oy)
+      // y = oy - sin*(x' - ox) + cos*(y' - oy)
+      return transformConicAffine(
+        entity,
+        ox - ox * cos - oy * sin,
+        cos,
+        sin,
+        oy + ox * sin - oy * cos,
+        -sin,
+        cos,
+        op,
+      ) as T;
+    }
+    return mapEntityPoints(entity, rotPt, op) as T;
+  }
+
+  // Full 3D Rodrigues rotation around axis (origin, unit vector u)
+  const oneMinusCos = 1 - cos;
+  const rotVec3 = (vx: number, vy: number, vz: number): readonly [number, number, number] => {
+    const dot = ux * vx + uy * vy + uz * vz;
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    return [
+      vx * cos + cx * sin + ux * dot * oneMinusCos,
+      vy * cos + cy * sin + uy * dot * oneMinusCos,
+      vz * cos + cz * sin + uz * dot * oneMinusCos,
+    ];
+  };
+  const rotPt3 = (p: PointEntity): PointEntity => {
+    const [rx, ry, rz] = rotVec3(p.x - ox, p.y - oy, (p.z ?? 0) - oz);
+    return makePoint(p.id, ox + rx, oy + ry, oz + rz, p.meta, op);
   };
 
-  if (entity.kind === 'arc') {
-    return createArc(
-      entity.id,
-      rotPt(entity.center),
-      entity.radius,
-      entity.startAngle + theta,
-      entity.endAngle + theta,
-      { anticlockwise: entity.anticlockwise, meta: entity.meta },
-    ) as T;
-  }
-  if (entity.kind === 'sector') {
-    return createSector(
-      entity.id,
-      rotPt(entity.center),
-      entity.radius,
-      entity.startAngle + theta,
-      entity.endAngle + theta,
-      {
-        anticlockwise: entity.anticlockwise,
-        sectorType: entity.sectorType,
-        innerRadius: entity.innerRadius,
-        meta: entity.meta,
-      },
-    ) as T;
-  }
   if (entity.kind === 'vector') {
-    return createVector(
-      entity.id,
-      entity.dx * cos - entity.dy * sin,
-      entity.dx * sin + entity.dy * cos,
-      entity.dz,
-      { origin: entity.origin ? rotPt(entity.origin) : undefined, meta: entity.meta },
-    ) as T;
+    const [ndx, ndy, ndz] = rotVec3(entity.dx, entity.dy, entity.dz ?? 0);
+    return createVector(entity.id, ndx, ndy, ndz, {
+      origin: entity.origin ? rotPt3(entity.origin) : undefined,
+      meta: entity.meta,
+    }) as T;
+  }
+  if (entity.kind === 'plane') {
+    const newNorm = rotVec3(entity.normal[0], entity.normal[1], entity.normal[2]);
+    return createPlane(entity.id, rotPt3(entity.point), newNorm, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
+  }
+  if (entity.kind === 'circle') {
+    const baseN = entity.normal ?? ([0, 0, 1] as const);
+    const newNorm = rotVec3(baseN[0], baseN[1], baseN[2]);
+    const isActually3D =
+      entity.is3D === true ||
+      entity.center.z !== undefined ||
+      Math.abs(newNorm[0]) > EPSILON ||
+      Math.abs(newNorm[1]) > EPSILON;
+    return createCircle({
+      id: entity.id,
+      center: rotPt3(entity.center),
+      radius: entity.radius,
+      ...(isActually3D ? { normal: newNorm } : {}),
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
   }
 
-  return mapEntityPoints(entity, rotPt, op) as T;
+  return mapEntityPoints(entity, rotPt3, op) as T;
 }
 
 export interface ReflectAxis3D {
@@ -9238,11 +10009,14 @@ export type ReflectTarget = LineEntity | PlaneEntity | PointInput | ReflectAxis3
 export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T {
   const op = 'reflect';
   let refPt: (p: PointEntity) => PointEntity;
+  let mode: 'point' | 'line2d' | 'line3d' | 'plane' = 'point';
+  let lineAngle = 0;
 
   if (!Array.isArray(axis) && typeof axis === 'object' && axis !== null && 'kind' in axis) {
     if (axis.kind === 'line') {
       const line = axis as LineEntity;
       if (line.p1.z !== undefined || line.p2.z !== undefined) {
+        mode = 'line3d';
         const A = line.p1;
         const B = line.p2;
         const dx = B.x - A.x;
@@ -9262,12 +10036,21 @@ export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T 
           return makePoint(p.id, 2 * hx - p.x, 2 * hy - p.y, 2 * hz - pz, p.meta, op);
         };
       } else {
+        mode = 'line2d';
+        let tx = -line.b;
+        let ty = line.a;
+        if (tx < -EPSILON || (Math.abs(tx) <= EPSILON && ty < 0)) {
+          tx = -tx;
+          ty = -ty;
+        }
+        lineAngle = Math.abs(ty) <= EPSILON && tx > 0 ? 0 : Math.atan2(ty, tx);
         refPt = (p: PointEntity): PointEntity => {
           const d = line.a * p.x + line.b * p.y + line.c;
           return makePoint(p.id, p.x - 2 * line.a * d, p.y - 2 * line.b * d, p.z, p.meta, op);
         };
       }
     } else if (axis.kind === 'plane') {
+      mode = 'plane';
       const plane = axis as PlaneEntity;
       const [nx, ny, nz] = plane.normal;
       const norm2 = nx * nx + ny * ny + nz * nz;
@@ -9280,6 +10063,7 @@ export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T 
         return makePoint(p.id, p.x - 2 * nx * t, p.y - 2 * ny * t, pz - 2 * nz * t, p.meta, op);
       };
     } else {
+      mode = 'point';
       const c = coercePoint(axis as PointInput, op, 'center');
       refPt = (p: PointEntity): PointEntity =>
         makePoint(
@@ -9292,6 +10076,7 @@ export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T 
         );
     }
   } else if (!Array.isArray(axis) && typeof axis === 'object' && axis !== null) {
+    mode = 'line3d';
     assertPlainObject(axis, op);
     rejectUnknownKeys(axis, ['point', 'direction'], op);
     const axis3d = axis as ReflectAxis3D;
@@ -9327,6 +10112,7 @@ export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T 
       return makePoint(p.id, 2 * hx - p.x, 2 * hy - p.y, 2 * hz - pz, p.meta, op);
     };
   } else {
+    mode = 'point';
     const c = coercePoint(axis as PointInput, op, 'center');
     refPt = (p: PointEntity): PointEntity =>
       makePoint(
@@ -9337,6 +10123,75 @@ export function reflect<T extends GeoEntity>(entity: T, axis: ReflectTarget): T 
         p.meta,
         op,
       );
+  }
+
+  const refVec = (vx: number, vy: number, vz: number): readonly [number, number, number] => {
+    const o = refPt(makePoint('ref_o', 0, 0, 0, undefined, op));
+    const tip = refPt(makePoint('ref_tip', vx, vy, vz, undefined, op));
+    return [tip.x - o.x, tip.y - o.y, (tip.z ?? 0) - (o.z ?? 0)];
+  };
+
+  if (entity.kind === 'vector') {
+    const [ndx, ndy, ndz] = refVec(entity.dx, entity.dy, entity.dz ?? 0);
+    return createVector(
+      entity.id,
+      ndx,
+      ndy,
+      entity.dz !== undefined || mode === 'line3d' || mode === 'plane' ? ndz : undefined,
+      { origin: entity.origin ? refPt(entity.origin) : undefined, meta: entity.meta },
+    ) as T;
+  }
+  if (entity.kind === 'plane') {
+    const newNorm = refVec(entity.normal[0], entity.normal[1], entity.normal[2]);
+    return createPlane(entity.id, refPt(entity.point), newNorm, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
+  }
+  if (entity.kind === 'circle' && (entity.is3D || mode === 'line3d' || mode === 'plane')) {
+    const baseN = entity.normal ?? ([0, 0, 1] as const);
+    const newNorm = refVec(baseN[0], baseN[1], baseN[2]);
+    return createCircle({
+      id: entity.id,
+      center: refPt(entity.center),
+      radius: entity.radius,
+      normal: newNorm,
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
+  }
+  if (entity.kind === 'conic') {
+    const oRef = refPt(makePoint('ref_o', 0, 0, undefined, undefined, op));
+    const xRef = refPt(makePoint('ref_x', 1, 0, undefined, undefined, op));
+    const yRef = refPt(makePoint('ref_y', 0, 1, undefined, undefined, op));
+    return transformConicAffine(
+      entity,
+      oRef.x,
+      xRef.x - oRef.x,
+      yRef.x - oRef.x,
+      oRef.y,
+      xRef.y - oRef.y,
+      yRef.y - oRef.y,
+      op,
+    ) as T;
+  }
+  if (entity.kind === 'arc') {
+    const s = mode === 'line2d' ? 2 * lineAngle - entity.startAngle : entity.startAngle + Math.PI;
+    const e = mode === 'line2d' ? 2 * lineAngle - entity.endAngle : entity.endAngle + Math.PI;
+    const acw = mode === 'line2d' ? !entity.anticlockwise : entity.anticlockwise;
+    return createArc(entity.id, refPt(entity.center), entity.radius, s, e, {
+      anticlockwise: acw,
+      meta: entity.meta,
+    }) as T;
+  }
+  if (entity.kind === 'sector') {
+    const s = mode === 'line2d' ? 2 * lineAngle - entity.startAngle : entity.startAngle + Math.PI;
+    const e = mode === 'line2d' ? 2 * lineAngle - entity.endAngle : entity.endAngle + Math.PI;
+    const acw = mode === 'line2d' ? !entity.anticlockwise : entity.anticlockwise;
+    return createSector(entity.id, refPt(entity.center), entity.radius, s, e, {
+      anticlockwise: acw,
+      sectorType: entity.sectorType,
+      innerRadius: entity.innerRadius,
+      meta: entity.meta,
+    }) as T;
   }
 
   return mapEntityPoints(entity, refPt, op) as T;
@@ -9358,7 +10213,7 @@ export function homothety<T extends GeoEntity>(
       p.id,
       c.x + factor * (p.x - c.x),
       c.y + factor * (p.y - c.y),
-      p.z !== undefined ? (c.z ?? 0) + factor * (p.z - (c.z ?? 0)) : undefined,
+      p.z !== undefined || c.z !== undefined ? (c.z ?? 0) + factor * ((p.z ?? 0) - (c.z ?? 0)) : undefined,
       p.meta,
       op,
     );
@@ -9372,26 +10227,129 @@ export function homothety<T extends GeoEntity>(
       ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
     }) as T;
   }
+  if (entity.kind === 'arc') {
+    const shift = factor < 0 ? Math.PI : 0;
+    return createArc(
+      entity.id,
+      scalePt(entity.center),
+      Math.abs(factor) * entity.radius,
+      entity.startAngle + shift,
+      entity.endAngle + shift,
+      { anticlockwise: entity.anticlockwise, meta: entity.meta },
+    ) as T;
+  }
+  if (entity.kind === 'sector') {
+    const shift = factor < 0 ? Math.PI : 0;
+    return createSector(
+      entity.id,
+      scalePt(entity.center),
+      Math.abs(factor) * entity.radius,
+      entity.startAngle + shift,
+      entity.endAngle + shift,
+      {
+        anticlockwise: entity.anticlockwise,
+        sectorType: entity.sectorType,
+        innerRadius: entity.innerRadius !== undefined ? Math.abs(factor) * entity.innerRadius : undefined,
+        meta: entity.meta,
+      },
+    ) as T;
+  }
   if (entity.kind === 'sphere') {
     return createSphere(entity.id, scalePt(entity.center), Math.abs(factor) * entity.radius, {
       meta: entity.meta,
     }) as T;
   }
+  if (entity.kind === 'vector') {
+    return createVector(
+      entity.id,
+      entity.dx * factor,
+      entity.dy * factor,
+      entity.dz !== undefined ? entity.dz * factor : undefined,
+      { origin: entity.origin ? scalePt(entity.origin) : undefined, meta: entity.meta },
+    ) as T;
+  }
+  if (entity.kind === 'plane') {
+    return createPlane(entity.id, scalePt(entity.point), entity.normal, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    }) as T;
+  }
+  if (entity.kind === 'conic') {
+    const invK = 1 / factor;
+    // x = cx + (x' - cx)/k = cx*(1 - 1/k) + (1/k)*x'
+    return transformConicAffine(
+      entity,
+      c.x * (1 - invK),
+      invK,
+      0,
+      c.y * (1 - invK),
+      0,
+      invK,
+      op,
+    ) as T;
+  }
   return mapEntityPoints(entity, scalePt, op) as T;
 }
 
-export function invert(entity: PointEntity | LineEntity | CircleEntity, circle: CircleEntity): PointEntity | LineEntity | CircleEntity {
-  const op = 'invert';
-  validateEntityKind(circle, ['circle'], op);
-  validateEntityKind(entity, ['point', 'line', 'circle'], op);
-  const cx = circle.center.x;
-  const cy = circle.center.y;
-  const r2 = circle.radius * circle.radius;
+export type InvertTarget = CircleEntity | SphereEntity | InversionSpec;
 
-  const invertPt = (p: PointEntity): PointEntity => {
+function resolveInversionParams(
+  target: InvertTarget,
+  op: string,
+): {
+  readonly cx: number;
+  readonly cy: number;
+  readonly cz: number;
+  readonly power: number;
+  readonly targetIs3D: boolean;
+} {
+  if (isEntityOfKind(target, 'circle') || isEntityOfKind(target, 'sphere')) {
+    return {
+      cx: target.center.x,
+      cy: target.center.y,
+      cz: target.center.z ?? 0,
+      power: target.radius * target.radius,
+      targetIs3D: target.kind === 'sphere' || Boolean(target.center.z !== undefined),
+    };
+  }
+  assertPlainObject(target, op);
+  rejectUnknownKeys(target, ['center', 'radius', 'power'], op);
+  const spec = target as InversionSpec;
+  if (spec.center === undefined) {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'Inversion spec requires "center".');
+  }
+  const c = coercePoint(spec.center, op, 'center');
+  let power: number;
+  if (spec.power !== undefined) {
+    power = validateFinite(spec.power, op, 'power');
+    if (Math.abs(power) <= EPSILON) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Inversion power cannot be zero.');
+    }
+  } else if (spec.radius !== undefined) {
+    const r = validateFinite(spec.radius, op, 'radius');
+    if (r <= EPSILON) {
+      throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Inversion radius must be positive.');
+    }
+    power = r * r;
+  } else {
+    throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'Inversion spec requires "radius" or "power".');
+  }
+  return { cx: c.x, cy: c.y, cz: c.z ?? 0, power, targetIs3D: c.z !== undefined };
+}
+
+export function invert(
+  entity: PointEntity | LineEntity | CircleEntity | PlaneEntity | SphereEntity,
+  circleOrSphere: InvertTarget,
+): PointEntity | LineEntity | CircleEntity | PlaneEntity | SphereEntity {
+  const op = 'invert';
+  validateEntityKind(entity, ['point', 'line', 'circle', 'plane', 'sphere'], op);
+  const { cx, cy, cz, power, targetIs3D } = resolveInversionParams(circleOrSphere, op);
+
+  const invertPt = (p: PointEntity, force3D: boolean): PointEntity => {
+    const pz = p.z ?? 0;
     const dx = p.x - cx;
     const dy = p.y - cy;
-    const d2 = dx * dx + dy * dy;
+    const dz = force3D ? pz - cz : 0;
+    const d2 = dx * dx + dy * dy + dz * dz;
     if (d2 <= EPSILON * EPSILON) {
       throw new FastGeoError(
         FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
@@ -9400,46 +10358,231 @@ export function invert(entity: PointEntity | LineEntity | CircleEntity, circle: 
         { reason: 'inversion-at-center' },
       );
     }
-    const scale = r2 / d2;
-    return makePoint(p.id, cx + dx * scale, cy + dy * scale, undefined, p.meta, op);
+    const scale = power / d2;
+    const useZ = force3D || p.z !== undefined || targetIs3D;
+    return makePoint(
+      p.id,
+      cx + dx * scale,
+      cy + dy * scale,
+      useZ ? cz + dz * scale : undefined,
+      p.meta,
+      op,
+    );
   };
 
   if (entity.kind === 'point') {
-    return invertPt(entity);
+    const is3D = targetIs3D || entity.z !== undefined;
+    return invertPt(entity, is3D);
   }
+
   if (entity.kind === 'line') {
-    const dist = Math.abs(entity.a * cx + entity.b * cy + entity.c);
-    if (dist <= EPSILON) {
+    const lineIs3D = Boolean(entity.is3D) || entity.p1.z !== undefined || entity.p2.z !== undefined || targetIs3D;
+    if (lineIs3D) {
+      const u = lineDirection3DVec(entity, op);
+      const apx = cx - entity.p1.x;
+      const apy = cy - entity.p1.y;
+      const apz = cz - (entity.p1.z ?? 0);
+      const t = apx * u[0] + apy * u[1] + apz * u[2];
+      const fx = entity.p1.x + t * u[0];
+      const fy = entity.p1.y + t * u[1];
+      const fz = (entity.p1.z ?? 0) + t * u[2];
+      const dfx = fx - cx;
+      const dfy = fy - cy;
+      const dfz = fz - cz;
+      const dist = Math.hypot(dfx, dfy, dfz);
+      if (dist <= EPSILON) return entity;
+      const fInv = invertPt(makePoint(`${entity.id}_f`, fx, fy, fz, undefined, op), true);
+      const midX = (cx + fInv.x) / 2;
+      const midY = (cy + fInv.y) / 2;
+      const midZ = (cz + (fInv.z ?? 0)) / 2;
+      const rad = Math.hypot(fInv.x - cx, fInv.y - cy, (fInv.z ?? 0) - cz) / 2;
+      const nVec: Point3D = [
+        u[1] * dfz - u[2] * dfy,
+        u[2] * dfx - u[0] * dfz,
+        u[0] * dfy - u[1] * dfx,
+      ];
+      return createCircle({
+        id: entity.id,
+        center: [midX, midY, midZ],
+        radius: rad,
+        normal: nVec,
+        ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+      });
+    }
+    const footDist = entity.a * cx + entity.b * cy + entity.c;
+    if (Math.abs(footDist) <= EPSILON) {
       return entity;
     }
-    // Image is a circle passing through (cx, cy) and the inversion of the foot of the perpendicular
-    const footDist = entity.a * cx + entity.b * cy + entity.c;
     const fx = cx - entity.a * footDist;
     const fy = cy - entity.b * footDist;
-    const fInv = invertPt(makePoint(`${entity.id}_f`, fx, fy, undefined, undefined, op));
+    const fInv = invertPt(makePoint(`${entity.id}_f`, fx, fy, undefined, undefined, op), false);
     const midX = (cx + fInv.x) / 2;
     const midY = (cy + fInv.y) / 2;
     const rad = Math.hypot(fInv.x - cx, fInv.y - cy) / 2;
     return createCircle(entity.id, [midX, midY], rad, { meta: entity.meta });
   }
 
+  if (entity.kind === 'plane') {
+    const [nx, ny, nz] = entity.normal;
+    const norm2 = nx * nx + ny * ny + nz * nz;
+    const norm = Math.sqrt(norm2);
+    const s = (nx * cx + ny * cy + nz * cz + entity.d) / norm2;
+    if (Math.abs(s) * norm <= EPSILON) {
+      return entity;
+    }
+    const fx = cx - nx * s;
+    const fy = cy - ny * s;
+    const fz = cz - nz * s;
+    const fInv = invertPt(makePoint(`${entity.id}_f`, fx, fy, fz, undefined, op), true);
+    const midX = (cx + fInv.x) / 2;
+    const midY = (cy + fInv.y) / 2;
+    const midZ = (cz + (fInv.z ?? 0)) / 2;
+    const rad = Math.hypot(fInv.x - cx, fInv.y - cy, (fInv.z ?? 0) - cz) / 2;
+    return createSphere(entity.id, [midX, midY, midZ], rad, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    });
+  }
+
+  if (entity.kind === 'sphere') {
+    const ox = entity.center.x;
+    const oy = entity.center.y;
+    const oz = entity.center.z ?? 0;
+    const dx = ox - cx;
+    const dy = oy - cy;
+    const dz = oz - cz;
+    const d = Math.hypot(dx, dy, dz);
+    const R = entity.radius;
+    if (Math.abs(d - R) <= EPSILON) {
+      if (d <= EPSILON) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Degenerate sphere.');
+      }
+      const opp = invertPt(
+        makePoint(`${entity.id}_opp`, cx + 2 * dx, cy + 2 * dy, cz + 2 * dz, undefined, op),
+        true,
+      );
+      return createPlane(entity.id, opp, [dx, dy, dz], {
+        ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+      });
+    }
+    const k = power / (d * d - R * R);
+    return createSphere(entity.id, [cx + k * dx, cy + k * dy, cz + k * dz], Math.abs(k) * R, {
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    });
+  }
+
   // entity.kind === 'circle'
+  const circleIs3D = Boolean(entity.is3D) || entity.center.z !== undefined || targetIs3D;
+  if (circleIs3D) {
+    const ox = entity.center.x;
+    const oy = entity.center.y;
+    const oz = entity.center.z ?? 0;
+    const nRaw = entity.normal ?? ([0, 0, 1] as const);
+    const nLen = Math.hypot(nRaw[0], nRaw[1], nRaw[2]) || 1;
+    const n: Point3D = [nRaw[0] / nLen, nRaw[1] / nLen, nRaw[2] / nLen];
+    const planeDist = Math.abs((cx - ox) * n[0] + (cy - oy) * n[1] + (cz - oz) * n[2]);
+    if (planeDist <= EPSILON) {
+      const dx = ox - cx;
+      const dy = oy - cy;
+      const dz = oz - cz;
+      const d = Math.hypot(dx, dy, dz);
+      const R = entity.radius;
+      if (Math.abs(d - R) <= EPSILON) {
+        if (d <= EPSILON) {
+          throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Degenerate circle.');
+        }
+        const opp = invertPt(
+          makePoint(`${entity.id}_opp`, cx + 2 * dx, cy + 2 * dy, cz + 2 * dz, undefined, op),
+          true,
+        );
+        const dirVec: Point3D = [
+          n[1] * dz - n[2] * dy,
+          n[2] * dx - n[0] * dz,
+          n[0] * dy - n[1] * dx,
+        ];
+        return makeLineFromPoints(
+          entity.id,
+          opp,
+          makePoint(`${entity.id}_dir`, opp.x + dirVec[0], opp.y + dirVec[1], (opp.z ?? 0) + dirVec[2], undefined, op),
+          undefined,
+          entity.meta,
+          op,
+        );
+      }
+      const k = power / (d * d - R * R);
+      return createCircle({
+        id: entity.id,
+        center: [cx + k * dx, cy + k * dy, cz + k * dz],
+        radius: Math.abs(k) * R,
+        normal: n,
+        ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+      });
+    }
+    // Off-plane 3D circle inverted wrt sphere: invert 3 orthonormal points on circle & fit 3D circle
+    const ref: Point3D = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const e1Raw: Point3D = [
+      n[1] * ref[2] - n[2] * ref[1],
+      n[2] * ref[0] - n[0] * ref[2],
+      n[0] * ref[1] - n[1] * ref[0],
+    ];
+    const e1Len = Math.hypot(e1Raw[0], e1Raw[1], e1Raw[2]);
+    const e1: Point3D = [e1Raw[0] / e1Len, e1Raw[1] / e1Len, e1Raw[2] / e1Len];
+    const e2: Point3D = [
+      n[1] * e1[2] - n[2] * e1[1],
+      n[2] * e1[0] - n[0] * e1[2],
+      n[0] * e1[1] - n[1] * e1[0],
+    ];
+    const R = entity.radius;
+    const Q1 = invertPt(makePoint(`${entity.id}_1`, ox + R * e1[0], oy + R * e1[1], oz + R * e1[2], undefined, op), true);
+    const Q2 = invertPt(makePoint(`${entity.id}_2`, ox + R * e2[0], oy + R * e2[1], oz + R * e2[2], undefined, op), true);
+    const Q3 = invertPt(makePoint(`${entity.id}_3`, ox - R * e1[0], oy - R * e1[1], oz - R * e1[2], undefined, op), true);
+    const u: Point3D = [Q2.x - Q1.x, Q2.y - Q1.y, (Q2.z ?? 0) - (Q1.z ?? 0)];
+    const v: Point3D = [Q3.x - Q1.x, Q3.y - Q1.y, (Q3.z ?? 0) - (Q1.z ?? 0)];
+    const u2 = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
+    const v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    const cr: Point3D = [
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0],
+    ];
+    const cr2 = cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2];
+    const crLen = Math.sqrt(cr2);
+    const vCrossN: Point3D = [
+      v[1] * cr[2] - v[2] * cr[1],
+      v[2] * cr[0] - v[0] * cr[2],
+      v[0] * cr[1] - v[1] * cr[0],
+    ];
+    const nCrossU: Point3D = [
+      cr[1] * u[2] - cr[2] * u[1],
+      cr[2] * u[0] - cr[0] * u[2],
+      cr[0] * u[1] - cr[1] * u[0],
+    ];
+    const denom = 2 * cr2;
+    const ncx = Q1.x + (u2 * vCrossN[0] + v2 * nCrossU[0]) / denom;
+    const ncy = Q1.y + (u2 * vCrossN[1] + v2 * nCrossU[1]) / denom;
+    const ncz = (Q1.z ?? 0) + (u2 * vCrossN[2] + v2 * nCrossU[2]) / denom;
+    const newR = Math.hypot(ncx - Q1.x, ncy - Q1.y, ncz - (Q1.z ?? 0));
+    return createCircle({
+      id: entity.id,
+      center: [ncx, ncy, ncz],
+      radius: newR,
+      normal: [cr[0] / crLen, cr[1] / crLen, cr[2] / crLen],
+      ...(entity.meta !== undefined ? { meta: entity.meta } : {}),
+    });
+  }
+
   const dx = entity.center.x - cx;
   const dy = entity.center.y - cy;
   const d = Math.hypot(dx, dy);
   const R = entity.radius;
   if (Math.abs(d - R) <= EPSILON) {
-    // Circle passes through center of inversion -> maps to a line
     if (d <= EPSILON) {
       throw new FastGeoError(FASTGEO_ERROR_CODES.COMPUTATION_FAILED, op, 'Degenerate circle.');
     }
-    // Diameter opposite to (cx, cy) is at (cx + 2*dx, cy + 2*dy)
-    const opp = invertPt(makePoint(`${entity.id}_opp`, cx + 2 * dx, cy + 2 * dy, undefined, undefined, op));
-    // Line through opp perpendicular to (dx, dy)
+    const opp = invertPt(makePoint(`${entity.id}_opp`, cx + 2 * dx, cy + 2 * dy, undefined, undefined, op), false);
     const dir = makePoint(`${entity.id}_dir`, opp.x - dy, opp.y + dx, undefined, undefined, op);
     return makeLineFromPoints(entity.id, opp, dir, undefined, entity.meta, op);
   }
-  const k = r2 / (d * d - R * R);
+  const k = power / (d * d - R * R);
   const newCx = cx + k * dx;
   const newCy = cy + k * dy;
   const newR = Math.abs(k) * R;
@@ -9447,31 +10590,244 @@ export function invert(entity: PointEntity | LineEntity | CircleEntity, circle: 
 }
 
 export type TransformSpec =
-  | { readonly type: 'translate'; readonly dx: number; readonly dy: number; readonly dz?: number | undefined }
-  | { readonly type: 'rotate'; readonly angleRad: number; readonly center?: PointInput | undefined }
+  | { readonly type: 'translate'; readonly dx?: number | undefined; readonly dy?: number | undefined; readonly dz?: number | undefined; readonly vector?: VectorInput | undefined }
+  | { readonly type: 'rotate'; readonly angleRad?: number | undefined; readonly angle?: number | undefined; readonly unit?: AngleUnit | undefined; readonly center?: PointInput | undefined; readonly axis?: LineEntity | VectorEntity | Point3D | RotateAxisSpec | undefined }
   | { readonly type: 'reflect'; readonly axis: ReflectTarget }
   | { readonly type: 'homothety'; readonly center: PointInput; readonly k: number }
-  | { readonly type: 'invert'; readonly circle: CircleEntity };
+  | { readonly type: 'invert'; readonly circle?: CircleEntity | undefined; readonly sphere?: SphereEntity | undefined; readonly wrt?: InvertTarget | undefined; readonly center?: PointInput | undefined; readonly radius?: number | undefined; readonly power?: number | undefined }
+  | { readonly type: 'spiral'; readonly center: PointInput; readonly ratio: number; readonly angleRad?: number | undefined; readonly angle?: number | undefined; readonly unit?: AngleUnit | undefined; readonly axis?: LineEntity | VectorEntity | Point3D | RotateAxisSpec | undefined }
+  | { readonly type: 'glide-reflection'; readonly axis: ReflectTarget; readonly vector?: VectorInput | undefined; readonly distance?: number | undefined }
+  | { readonly type: 'angle-copy'; readonly between: readonly [PointInput, PointInput, PointInput]; readonly vertex?: PointInput | undefined; readonly sign?: 1 | -1 | undefined };
 
 export function transformGeo(entity: GeoEntity, spec: TransformSpec): GeoEntity {
   const op = 'transformGeo';
   assertPlainObject(spec, op);
   switch (spec.type) {
-    case 'translate':
-      rejectUnknownKeys(spec, ['type', 'dx', 'dy', 'dz'], op);
+    case 'translate': {
+      rejectUnknownKeys(spec, ['type', 'dx', 'dy', 'dz', 'vector'], op);
+      if (spec.vector !== undefined) {
+        return translate(entity, spec.vector);
+      }
+      if (spec.dx === undefined || spec.dy === undefined) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'translate requires dx, dy or vector.');
+      }
       return translate(entity, spec.dx, spec.dy, spec.dz);
-    case 'rotate':
-      rejectUnknownKeys(spec, ['type', 'angleRad', 'center'], op);
-      return rotate(entity, spec.angleRad, spec.center);
+    }
+    case 'rotate': {
+      rejectUnknownKeys(spec, ['type', 'angleRad', 'angle', 'unit', 'center', 'axis'], op);
+      const ang = spec.angleRad ?? spec.angle;
+      if (ang === undefined) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'rotate requires angleRad or angle.');
+      }
+      return rotate(entity, ang, {
+        ...(spec.center !== undefined ? { center: spec.center } : {}),
+        ...(spec.axis !== undefined ? { axis: spec.axis } : {}),
+        ...(spec.unit !== undefined ? { unit: spec.unit } : {}),
+      });
+    }
     case 'reflect':
       rejectUnknownKeys(spec, ['type', 'axis'], op);
       return reflect(entity, spec.axis);
     case 'homothety':
       rejectUnknownKeys(spec, ['type', 'center', 'k'], op);
       return homothety(entity, spec.center, spec.k);
-    case 'invert':
-      rejectUnknownKeys(spec, ['type', 'circle'], op);
-      return invert(entity as PointEntity | LineEntity | CircleEntity, spec.circle);
+    case 'invert': {
+      rejectUnknownKeys(spec, ['type', 'circle', 'sphere', 'wrt', 'center', 'radius', 'power'], op);
+      const target: InvertTarget =
+        spec.wrt ??
+        spec.circle ??
+        spec.sphere ??
+        (spec.center !== undefined
+          ? {
+              center: spec.center,
+              ...(spec.radius !== undefined ? { radius: spec.radius } : {}),
+              ...(spec.power !== undefined ? { power: spec.power } : {}),
+            }
+          : (() => {
+              throw new FastGeoError(
+                FASTGEO_ERROR_CODES.MISSING_FIELD,
+                op,
+                'invert requires circle, sphere, wrt, or { center, radius | power }.',
+              );
+            })());
+      return invert(entity as PointEntity | LineEntity | CircleEntity | PlaneEntity | SphereEntity, target);
+    }
+    case 'spiral': {
+      rejectUnknownKeys(spec, ['type', 'center', 'ratio', 'angleRad', 'angle', 'unit', 'axis'], op);
+      const ang = spec.angleRad ?? spec.angle;
+      if (ang === undefined) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.MISSING_FIELD, op, 'spiral requires angleRad or angle.');
+      }
+      const scaled = homothety(entity, spec.center, spec.ratio);
+      return rotate(scaled, ang, {
+        center: spec.center,
+        ...(spec.axis !== undefined ? { axis: spec.axis } : {}),
+        ...(spec.unit !== undefined ? { unit: spec.unit } : {}),
+      });
+    }
+    case 'glide-reflection': {
+      rejectUnknownKeys(spec, ['type', 'axis', 'vector', 'distance'], op);
+      const reflected = reflect(entity, spec.axis);
+      if (spec.vector === undefined && spec.distance === undefined) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.MISSING_FIELD,
+          op,
+          'glide-reflection requires vector or distance.',
+        );
+      }
+      let tx = 0, ty = 0, tz = 0;
+      let shiftIs3D = false;
+      const ax = spec.axis;
+      if (!Array.isArray(ax) && typeof ax === 'object' && ax !== null && 'kind' in ax && ax.kind === 'plane') {
+        if (spec.vector === undefined) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.MISSING_FIELD,
+            op,
+            'Plane glide-reflection requires a tangent vector.',
+          );
+        }
+        const pl = ax as PlaneEntity;
+        const v = extractDirection3D(spec.vector, op);
+        const nLen = Math.hypot(pl.normal[0], pl.normal[1], pl.normal[2]) || 1;
+        const nx = pl.normal[0] / nLen;
+        const ny = pl.normal[1] / nLen;
+        const nz = pl.normal[2] / nLen;
+        const dot = v.vec[0] * nx + v.vec[1] * ny + v.vec[2] * nz;
+        tx = v.vec[0] - dot * nx;
+        ty = v.vec[1] - dot * ny;
+        tz = v.vec[2] - dot * nz;
+        shiftIs3D = true;
+      } else if (
+        (!Array.isArray(ax) && typeof ax === 'object' && ax !== null && 'kind' in ax && ax.kind === 'line') ||
+        isRotateAxisObject(ax)
+      ) {
+        let ux: number, uy: number, uz: number;
+        if (!Array.isArray(ax) && typeof ax === 'object' && ax !== null && 'kind' in ax && ax.kind === 'line') {
+          const ln = ax as LineEntity;
+          shiftIs3D = Boolean(ln.is3D) || ln.p1.z !== undefined || ln.p2.z !== undefined;
+          const dxL = ln.p2.x - ln.p1.x;
+          const dyL = ln.p2.y - ln.p1.y;
+          const dzL = (ln.p2.z ?? 0) - (ln.p1.z ?? 0);
+          const lenL = Math.hypot(dxL, dyL, dzL);
+          if (ln.direction) {
+            const d = lineDirection3DVec(ln, op);
+            ux = d[0];
+            uy = d[1];
+            uz = d[2];
+          } else if (lenL > EPSILON) {
+            ux = dxL / lenL;
+            uy = dyL / lenL;
+            uz = dzL / lenL;
+          } else {
+            const d = lineDirection3DVec(ln, op);
+            ux = d[0];
+            uy = d[1];
+            uz = d[2];
+          }
+        } else {
+          const r3 = ax as ReflectAxis3D;
+          const dir = extractDirection3D(r3.direction, op);
+          const len = Math.hypot(dir.vec[0], dir.vec[1], dir.vec[2]);
+          if (len <= EPSILON) {
+            throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_INPUT, op, 'Glide axis direction cannot be zero.');
+          }
+          ux = dir.vec[0] / len;
+          uy = dir.vec[1] / len;
+          uz = dir.vec[2] / len;
+          shiftIs3D = true;
+        }
+        let proj = 0;
+        if (spec.vector !== undefined) {
+          const v = extractDirection3D(spec.vector, op);
+          proj += v.vec[0] * ux + v.vec[1] * uy + v.vec[2] * uz;
+        }
+        if (spec.distance !== undefined) {
+          proj += validateFinite(spec.distance, op, 'distance');
+        }
+        tx = proj * ux;
+        ty = proj * uy;
+        tz = proj * uz;
+      } else {
+        if (spec.vector === undefined) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.INVALID_INPUT,
+            op,
+            'Point glide-reflection requires vector.',
+          );
+        }
+        const v = extractDirection3D(spec.vector, op);
+        tx = v.vec[0];
+        ty = v.vec[1];
+        tz = v.vec[2];
+        shiftIs3D = v.hasZ;
+      }
+      return shiftIs3D ? translate(reflected, tx, ty, tz) : translate(reflected, tx, ty);
+    }
+    case 'angle-copy': {
+      rejectUnknownKeys(spec, ['type', 'between', 'vertex', 'sign'], op);
+      if (!Array.isArray(spec.between) || spec.between.length !== 3) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.INVALID_INPUT,
+          op,
+          'angle-copy requires between: [A, B, C].',
+        );
+      }
+      const pA = coercePoint(spec.between[0], op, 'between[0]');
+      const pB = coercePoint(spec.between[1], op, 'between[1]');
+      const pC = coercePoint(spec.between[2], op, 'between[2]');
+      const sgn = spec.sign ?? 1;
+      if (sgn !== 1 && sgn !== -1) {
+        throw new FastGeoError(FASTGEO_ERROR_CODES.INVALID_OPTION, op, 'angle-copy sign must be 1 or -1.');
+      }
+      const vertex = spec.vertex !== undefined ? spec.vertex : pB;
+      const is3D = pA.z !== undefined || pB.z !== undefined || pC.z !== undefined;
+      if (!is3D) {
+        const uax = pA.x - pB.x;
+        const uay = pA.y - pB.y;
+        const vcx = pC.x - pB.x;
+        const vcy = pC.y - pB.y;
+        if (Math.hypot(uax, uay) <= EPSILON || Math.hypot(vcx, vcy) <= EPSILON) {
+          throw new FastGeoError(
+            FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+            op,
+            'Zero-length ray in angle-copy.',
+          );
+        }
+        const theta = Math.atan2(uax * vcy - uay * vcx, uax * vcx + uay * vcy) * sgn;
+        return rotate(entity, theta, vertex);
+      }
+      const ua: Point3D = [pA.x - pB.x, pA.y - pB.y, (pA.z ?? 0) - (pB.z ?? 0)];
+      const vc: Point3D = [pC.x - pB.x, pC.y - pB.y, (pC.z ?? 0) - (pB.z ?? 0)];
+      const l1 = Math.hypot(ua[0], ua[1], ua[2]);
+      const l2 = Math.hypot(vc[0], vc[1], vc[2]);
+      if (l1 <= EPSILON || l2 <= EPSILON) {
+        throw new FastGeoError(
+          FASTGEO_ERROR_CODES.COMPUTATION_FAILED,
+          op,
+          'Zero-length ray in angle-copy.',
+        );
+      }
+      const dot = Math.max(-1, Math.min(1, (ua[0] * vc[0] + ua[1] * vc[1] + ua[2] * vc[2]) / (l1 * l2)));
+      const theta = Math.acos(dot) * sgn;
+      const cr: Point3D = [
+        ua[1] * vc[2] - ua[2] * vc[1],
+        ua[2] * vc[0] - ua[0] * vc[2],
+        ua[0] * vc[1] - ua[1] * vc[0],
+      ];
+      const crLen = Math.hypot(cr[0], cr[1], cr[2]);
+      if (crLen <= EPSILON) {
+        if (dot > 0) return entity;
+        // 180-degree opposite vectors: pick orthogonal axis
+        const cand: Point3D = Math.abs(ua[0]) < 0.9 * l1 ? [1, 0, 0] : [0, 1, 0];
+        const orth: Point3D = [
+          ua[1] * cand[2] - ua[2] * cand[1],
+          ua[2] * cand[0] - ua[0] * cand[2],
+          ua[0] * cand[1] - ua[1] * cand[0],
+        ];
+        return rotate(entity, Math.PI * sgn, { center: vertex, axis: orth });
+      }
+      return rotate(entity, theta, { center: vertex, axis: [cr[0] / crLen, cr[1] / crLen, cr[2] / crLen] });
+    }
     default:
       throw new FastGeoError(
         FASTGEO_ERROR_CODES.INVALID_OPTION,

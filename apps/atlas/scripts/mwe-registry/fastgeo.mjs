@@ -74,14 +74,17 @@ return {
 };`,
   },
   isPointOnSegment: {
-    title: 'Kiểm tra điểm thuộc đoạn thẳng',
-    summary: 'Trả về true nếu điểm nằm trên đoạn thẳng ab trong sai số tolerance (mặc định 1e-9).',
-    definition: 'Điểm thuộc đoạn khi khoảng cách tới đoạn ≤ tolerance.',
-    signature: 'isPointOnSegment(point: PointInput, a: PointInput, b: PointInput, tolerance?: number): boolean',
-    exampleCode: `import { isPointOnSegment } from 'fastgeo';
+    title: 'Kiểm tra điểm thuộc đoạn thẳng (hỗ trợ strict & segmentLine)',
+    summary: 'Trả về true nếu điểm nằm trên đoạn thẳng ab (2D/3D); hỗ trợ { strict: true } để loại trừ 2 đầu mút hoặc nhận segmentLine.',
+    definition: 'Điểm thuộc đoạn khi khoảng cách tới đoạn ≤ tolerance; với strict = true yêu cầu điểm nằm thực sự ở phần trong đoạn (cách hai đầu mút > tolerance).',
+    signature: 'isPointOnSegment(point: PointInput, aOrSegment: PointInput | LineEntity, bOrOptions?: PointInput | number | InsideOptions, toleranceOrOptions?: number | InsideOptions): boolean',
+    exampleCode: `import { createLine, isPointOnSegment } from 'fastgeo';
 
+const seg = createLine('AB', [0, 0], [4, 0], { segment: true });
 return {
-  onSegment: isPointOnSegment([2, 0], [0, 0], [4, 0]),
+  onEndpoint: isPointOnSegment([0, 0], [0, 0], [4, 0]),
+  strictInterior: isPointOnSegment([0, 0], [0, 0], [4, 0], { strict: true }),
+  onSegEntity: isPointOnSegment([2, 0], seg, { strict: true }),
   pastEnd: isPointOnSegment([5, 0], [0, 0], [4, 0]),
 };`,
   },
@@ -528,28 +531,34 @@ return {
 };`,
   },
   createConjugatePoint: {
-    title: 'Điểm liên hợp (đẳng giác, đẳng cự, điều hòa, cực, cyclocevian / Terquem)',
-    summary: 'Tính điểm liên hợp đẳng giác, đẳng cự, liên hợp điều hòa, cực của đường thẳng và điểm liên hợp cyclocevian / Terquem.',
-    definition: 'Hỗ trợ isogonal, isotomic, cyclocevian / terquem / terquem-point đối với tam giác; harmonic đối với bộ 3 điểm; pole đối với đường tròn và đường thẳng.',
+    title: 'Điểm liên hợp & điểm cực (đẳng giác, đẳng cự, điều hòa, cực cô-nic/mặt cầu, Terquem)',
+    summary: 'Tính điểm liên hợp đẳng giác, đẳng cự, liên hợp điều hòa, điểm cực của đường thẳng qua đường tròn/cô-nic, cực của mặt phẳng qua mặt cầu và điểm Terquem.',
+    definition: 'Hỗ trợ isogonal, isotomic, cyclocevian / terquem-point đối với tam giác; harmonic đối với 3 điểm; pole đối với đường tròn, cô-nic (2D) và mặt cầu + mặt phẳng (3D).',
     signature: 'createConjugatePoint(id: Identifier, target: ConjugateTarget, conjugateType: ConjugateKind, options?: { meta? }): PointEntity',
-    exampleCode: `import { createConjugatePoint, createTriangle, createTriangleCenter } from 'fastgeo';
+    exampleCode: `import { createConic, createConjugatePoint, createLine, createPlane, createSphere, createTriangle, createTriangleCenter } from 'fastgeo';
 import { renderSvg } from 'fastgeo/svg';
 
 const tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);
 const G = createTriangleCenter('G', tri, 'centroid');
 const K = createConjugatePoint('K', { triangle: tri, point: G }, 'isogonal');
-const Tq = createConjugatePoint('Tq', { triangle: tri, point: [2.5, 1.5] }, 'terquem-point');
+const ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });
+const polarLine = createLine('d', [2.5, -3], [2.5, 3]);
+const conicPole = createConjugatePoint('P_conic', { conic: ell, line: polarLine }, 'pole');
+const sph = createSphere('S', [1, 2, 3], 4);
+const pl = createPlane({ id: 'Pl', polarOf: { sphere: sph, point: [1, 2, 11] } });
+const spherePole = createConjugatePoint('P_sph', { sphere: sph, plane: pl }, 'pole');
 return {
   isogonalOfG: [K.x, K.y],
-  terquemPoint: [Tq.x, Tq.y],
-  svg: renderSvg([tri, G, K, Tq]),
+  conicPole: [conicPole.x, conicPole.y],
+  spherePole: [spherePole.x, spherePole.y, spherePole.z],
+  svg: renderSvg([tri, G, K, ell, polarLine, conicPole]),
 };`,
   },
   createSimilarityCenter: {
-    title: 'Tâm vị tự ngoài và trong của hai đường tròn / mặt cầu',
-    summary: 'Tìm tâm vị tự ngoài S+ (mặc định) hoặc tâm vị tự trong S- của hai đường tròn 2D hoặc hai mặt cầu Oxyz.',
-    definition: 'S+ = (r1*O2 - r2*O1)/(r1 - r2) và S- = (r1*O2 + r2*O1)/(r1 + r2); báo lỗi nếu hai hình cùng bán kính khi lấy tâm vị tự ngoài.',
-    signature: 'createSimilarityCenter(id: Identifier, c1: CircleEntity | SphereEntity, c2: CircleEntity | SphereEntity, options?: { kind?: "external"|"internal"; meta? }): PointEntity',
+    title: 'Tâm vị tự (2 đường tròn/cầu) & Tâm đồng dạng xoắn (2 đoạn thẳng)',
+    summary: 'Tìm tâm vị tự ngoài/trong của hai đường tròn 2D hoặc hai mặt cầu Oxyz, và tìm tâm đồng dạng xoắn (spiral similarity center) biến đoạn AB thành đoạn CD trong 2D hoặc 3D đồng phẳng.',
+    definition: 'Với 2 hình tròn/cầu: S+ = (r1*O2 - r2*O1)/(r1 - r2), S- = (r1*O2 + r2*O1)/(r1 + r2). Với 2 đoạn AB và CD: s = (b*c - a*d)/((b - a) - (d - c)) trên mặt phẳng phức địa phương.',
+    signature: 'createSimilarityCenter(id, c1OrSeg1, c2OrSeg2, options?) | createSimilarityCenter(id, A, B, C, D, options?)',
     exampleCode: `import { createCircle, createSimilarityCenter } from 'fastgeo';
 import { renderSvg } from 'fastgeo/svg';
 
@@ -557,10 +566,12 @@ const c1 = createCircle('c1', [0, 0], 3);
 const c2 = createCircle('c2', [6, 0], 1);
 const Splus = createSimilarityCenter('S_ext', c1, c2, { kind: 'external' });
 const Sminus = createSimilarityCenter('S_int', c1, c2, { kind: 'internal' });
+const Sspiral = createSimilarityCenter('S_sp', [1, 0], [3, 0], [0, 2], [0, 6]);
 return {
   external: [Splus.x, Splus.y],
   internal: [Sminus.x, Sminus.y],
-  svg: renderSvg([c1, c2, Splus, Sminus]),
+  spiralCenter: [Sspiral.x, Sspiral.y],
+  svg: renderSvg([c1, c2, Splus, Sminus, Sspiral]),
 };`,
   },
   createOrthopole: {
@@ -617,11 +628,11 @@ return {
 };`,
   },
   createTheoremLine: {
-    title: 'Đường thẳng định lý & Đường thẳng đặc biệt (HSG / Olympic & 3D)',
-    summary: 'Dựng Euler, Simson, Steiner, Newton–Gauss, Pascal, Pappus, trục Desargues/Lemoine/trực tâm, Droz–Farny, Monge, đối cực tam tuyến, đường đẳng giác, splitter, cleaver, trục phân giác ngoài, chord-of-contact, butterfly-chord và đường vuông góc chung 3D.',
-    definition: 'Hỗ trợ toàn bộ 21 loại TheoremLineKind cho tam giác, tứ giác, cô-nic và cặp đường chéo nhau Oxyz.',
+    title: 'Đường thẳng định lý, Đường đối cực & Đường đặc biệt (HSG / Olympic & 3D)',
+    summary: 'Dựng Euler, Simson, Steiner, Newton–Gauss, Pascal, Pappus, trục Desargues/Lemoine/trực tâm, Droz–Farny, Monge, đường đối cực qua đường tròn/cô-nic (polar), trilinear-polar, isogonal-line, splitter, cleaver, trục phân giác ngoài, chord-of-contact, butterfly-chord và đường vuông góc chung 3D.',
+    definition: 'Hỗ trợ toàn bộ TheoremLineKind cho tam giác, tứ giác, đường tròn, cô-nic (bao gồm polar và chord-of-contact) và cặp đường chéo nhau Oxyz.',
     signature: 'createTheoremLine(id: Identifier, target: TheoremLineTarget, lineType: TheoremLineKind, options?: TheoremLineOptions): LineEntity',
-    exampleCode: `import { createMedian, createSpecialCircle, createTheoremLine, createTriangle, createTriangleCenter, formatGeo } from 'fastgeo';
+    exampleCode: `import { createConic, createMedian, createSpecialCircle, createTheoremLine, createTriangle, createTriangleCenter, formatGeo } from 'fastgeo';
 import { renderSvg } from 'fastgeo/svg';
 
 const tri = createTriangle('ABC', [0, 0], [8, 0], [2.5, 5.5]);
@@ -633,6 +644,8 @@ const symLine = createTheoremLine('Iso', { line: medA, triangle: tri, vertex: 'A
 const spA = createTheoremLine('SpA', tri, 'splitter', { vertex: 'A' });
 const clA = createTheoremLine('ClA', tri, 'cleaver', { vertex: 'A' });
 const extAx = createTheoremLine('ExtAx', tri, 'external-bisector-axis');
+const ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });
+const conicPolar = createTheoremLine('Epolar', { conic: ell, point: [10, 0] }, 'polar');
 return {
   euler: formatGeo(euler),
   trilinearPolarOfK: formatGeo(triPolar),
@@ -640,6 +653,7 @@ return {
   splitter: formatGeo(spA),
   cleaver: formatGeo(clA),
   externalBisectorAxis: formatGeo(extAx),
+  conicPolar: formatGeo(conicPolar),
   svg: renderSvg([tri, createSpecialCircle('O', tri, 'circumcircle'), euler, spA, clA]),
 };`,
   },
@@ -1017,8 +1031,8 @@ return {
 };`,
   },
   createPlane: {
-    title: 'Khởi tạo mặt phẳng Oxyz (cặp VTCP, đoạn chắn, tiếp diện, song song/vuông góc, phân giác, đẳng phương)',
-    summary: 'Tạo PlaneEntity 3D qua 3 điểm, điểm + pháp tuyến, 2 VTCP, đoạn chắn, mặt tọa độ (xy/yz/zx), trung trực đoạn 3D, tiếp diện mặt cầu, mặt phân giác hoặc mặt phẳng đẳng phương.',
+    title: 'Khởi tạo mặt phẳng Oxyz (VTCP, đoạn chắn, tiếp diện, phân giác, đẳng phương, mặt đối cực)',
+    summary: 'Tạo PlaneEntity 3D qua 3 điểm, điểm + pháp tuyến, 2 VTCP, đoạn chắn, mặt tọa độ (xy/yz/zx), trung trực đoạn 3D, tiếp diện mặt cầu, mặt phân giác, mặt phẳng đẳng phương hoặc mặt phẳng đối cực polarOf của điểm qua mặt cầu.',
     definition: 'Mặt phẳng được chuẩn hóa dạng ax + by + cz + d = 0 với normal đơn vị.',
     signature: 'createPlane(options: CreatePlaneOptions) | createPlane(id, point, normal, options?)',
     exampleCode: `import { computeDistance, createPlane, createSphere, formatGeo } from 'fastgeo';
@@ -1027,10 +1041,12 @@ const oxy = createPlane({ id: 'Oxy', special: 'Oxy' });
 const pInt = createPlane({ id: 'P', intercepts: [2, 3, 6] });
 const sph = createSphere('S', [0, 0, 0], 3);
 const pTan = createPlane({ id: 'T', tangentTo: sph, at: [1, 2, 2] });
+const pPolar = createPlane({ id: 'Pol', polarOf: { sphere: sph, point: [0, 0, 9] } });
 return {
   oxy: formatGeo(oxy),
   pInt: formatGeo(pInt),
   distToSphereCenter: computeDistance([0, 0, 0], pTan).value,
+  polarPlane: formatGeo(pPolar),
 };`,
   },
   createCircle: {
@@ -1436,6 +1452,230 @@ return {
   angleDeg: ang.angle.value,
   signedArea: signed.value,
   bary: solveGeo({ type: 'barycentric-coords', point: [1, 1], triangle: tri }),
+};`,
+  },
+  isDefined: {
+    title: 'Kiểm tra giá trị, thực thể hoặc thuộc tính tồn tại và hữu hạn',
+    summary: 'Kiểm tra GeoEntity, số thực, MathValue, BigRat hoặc thuộc tính prop (vd. isDefined(tri, "area")) có xác định và hữu hạn hay không.',
+    definition: 'Trả về true nếu giá trị hoặc thuộc tính truy xuất từ thực thể khác null/undefined và mọi thành phần số đều hữu hạn (Number.isFinite).',
+    signature: 'isDefined(value: unknown, prop?: string): boolean',
+    exampleCode: `import { createCircle, createTriangle, isDefined } from 'fastgeo';
+
+const tri = createTriangle('ABC', [0, 0], [4, 0], [0, 3]);
+const cir = createCircle('C', [1, 2], 5);
+return {
+  triArea: isDefined(tri, 'area'),
+  centerX: isDefined(cir, 'center.x'),
+  missingProp: isDefined(tri, 'unknownAttr'),
+  nanValue: isDefined(Number.NaN),
+};`,
+  },
+  isType: {
+    title: 'Kiểm tra kiểu thực thể hình học (bao gồm phân loại 2D/3D, segment, conic)',
+    summary: 'Kiểm tra thực thể khớp với một kiểu, chuỗi nhiều kiểu cách nhau bởi dấu phẩy ("line2d,line3d") hoặc mảng kiểu.',
+    definition: 'Hỗ trợ cả CoreEntityKind và bí danh chi tiết: point2d, point3d, line2d, line3d, segment, circle2d, circle3d, vector2d, vector3d, ellipse, hyperbola, parabola, annulus, circular-segment.',
+    signature: 'isType(entity: unknown, kind: CoreEntityKind | string | readonly (CoreEntityKind | string)[]): boolean',
+    exampleCode: `import { createConic, createLine, createLine3D, createPoint, isType } from 'fastgeo';
+
+const seg = createLine('AB', [0, 0], [4, 0], { segment: true });
+const l3d = createLine3D('d', [0, 0, 0], [1, 1, 1]);
+const ell = createConic({ id: 'E', foci: [[-3, 0], [3, 0]], sumDistances: 10 });
+return {
+  isSeg: isType(seg, 'segment'),
+  isLineAnyDim: isType(l3d, 'line2d,line3d'),
+  isPoint3D: isType(createPoint('P', 1, 2, 3), 'point3d'),
+  isEllipse: isType(ell, ['ellipse', 'parabola']),
+};`,
+  },
+  isCollinear: {
+    title: 'Kiểm tra ≥ 3 điểm thẳng hàng (2D & 3D)',
+    summary: 'Kiểm tra bộ 3 điểm trở lên (truyền rời rạc hoặc dạng mảng PointInput[]) có thẳng hàng trong sai số tolerance hay không.',
+    definition: 'Tính khoảng cách trực giao lớn nhất từ các điểm tới đường thẳng nối cặp điểm xa nhất trong không gian 2D/3D.',
+    signature: 'isCollinear(points: readonly PointInput[], tolerance?: number): boolean | isCollinear(p1, p2, p3, ...rest): boolean',
+    exampleCode: `import { isCollinear } from 'fastgeo';
+
+return {
+  fourPoints2D: isCollinear([0, 0], [1, 1], [2, 2], [5, 5]),
+  points3D: isCollinear([[0, 0, 0], [1, 2, 3], [2, 4, 6], [-1, -2, -3]]),
+  nonCollinear: isCollinear([0, 0], [2, 0], [4, 0.2]),
+};`,
+  },
+  isConcyclic: {
+    title: 'Kiểm tra ≥ 4 điểm đồng viên (2D & đồng phẳng 3D)',
+    summary: 'Kiểm tra 4 điểm trở lên (rời rạc hoặc mảng PointInput[]) có cùng thuộc một đường tròn trong 2D hoặc 3D.',
+    definition: 'Dựng đường tròn từ bộ 3 điểm không thẳng hàng tốt nhất, kiểm tra độ đồng phẳng 3D và sai số bán kính; nhóm ≥ 3 điểm phân biệt thẳng hàng trả về false.',
+    signature: 'isConcyclic(points: readonly PointInput[], tolerance?: number): boolean | isConcyclic(p1, p2, p3, p4, ...rest): boolean',
+    exampleCode: `import { isConcyclic } from 'fastgeo';
+
+return {
+  fiveOnCircle2D: isConcyclic([5, 0], [0, 5], [-5, 0], [0, -5], [3, 4]),
+  coplanar3D: isConcyclic([[5, 0, 2], [0, 5, 2], [-5, 0, 2], [3, 4, 2]]),
+  collinearFour: isConcyclic([0, 0], [1, 0], [2, 0], [3, 0]),
+};`,
+  },
+  isConcurrent: {
+    title: 'Kiểm tra ≥ 3 đường thẳng đồng quy (2D & 3D)',
+    summary: 'Kiểm tra 3 đường thẳng trở lên có cùng đi qua một điểm chung trong 2D hoặc Oxyz (bao gồm xử lý đường trùng nhau và đường chéo nhau).',
+    definition: 'Xác định giao điểm từ cặp đường thẳng có góc xen lớn nhất rồi đo khoảng cách cực đại tới các đường còn lại.',
+    signature: 'isConcurrent(lines: readonly LineEntity[], tolerance?: number): boolean | isConcurrent(l1, l2, l3, ...rest): boolean',
+    exampleCode: `import { createLine, createLine3D, isConcurrent } from 'fastgeo';
+
+const l1 = createLine('l1', [0, 0], [2, 2]);
+const l2 = createLine('l2', [0, 2], [2, 0]);
+const l3 = createLine('l3', [1, 0], [1, 5]);
+const l4 = createLine('l4', [0, 1], [5, 1]);
+const d3a = createLine3D('a', [1, 1, 1], [1, 0, 0]);
+const d3b = createLine3D('b', [1, 1, 1], [0, 1, 0]);
+const d3c = createLine3D('c', [1, 1, 1], [0, 0, 1]);
+return {
+  fourLines2D: isConcurrent(l1, l2, l3, l4),
+  threeLines3D: isConcurrent(d3a, d3b, d3c),
+};`,
+  },
+  isInside: {
+    title: 'Kiểm tra điểm nằm trong miền hình học (hỗ trợ strict & đa giác 2D/3D)',
+    summary: 'Kiểm tra điểm nằm trong hình tròn, tam giác, mặt cầu, hình elip hoặc đa giác; hỗ trợ { strict: true } để loại trừ biên.',
+    definition: 'Mặc định tính cả biên (khoảng cách ra ngoài ≤ tolerance); khi bật strict = true yêu cầu điểm nằm chặt bên trong miền.',
+    signature: 'isInside(point: PointInput, region: CircleEntity | TriangleEntity | SphereEntity | ConicEntity | readonly PointInput[], toleranceOrOptions?: number | InsideOptions): boolean',
+    exampleCode: `import { createCircle, createSphere, isInside } from 'fastgeo';
+
+const disk = createCircle('D', [0, 0], 5);
+const sph = createSphere('S', [0, 0, 0], 5);
+const square = [[0, 0], [4, 0], [4, 4], [0, 4]];
+return {
+  onCircleBoundary: isInside([5, 0], disk),
+  strictCircleBoundary: isInside([5, 0], disk, { strict: true }),
+  strictSphereInside: isInside([3, 0, 0], sph, { strict: true }),
+  strictSquareInside: isInside([2, 2], square, { strict: true }),
+};`,
+  },
+  checkValue: {
+    title: 'So sánh giá trị số / MathValue / BigRat theo sai số tuyệt đối hoặc tương đối',
+    summary: 'Kiểm tra hai giá trị có xấp xỉ bằng nhau trong ngưỡng tolerance (hỗ trợ { tolerance, relative: true }).',
+    definition: 'Hỗ trợ so sánh số thực, MathValue từ hàm tính toán và phân số chính xác BigRat.',
+    signature: 'checkValue(actual: number | MathValue | BigRat, expected: number | MathValue | BigRat, toleranceOrOptions?: number | CheckValueOptions): boolean',
+    exampleCode: `import { checkValue, computeDistance } from 'fastgeo';
+
+const d = computeDistance([0, 0], [3, 4]);
+return {
+  exact5: checkValue(d, 5),
+  bigRatMatch: checkValue({ num: 1n, den: 3n }, 1 / 3),
+  relativeMatch: checkValue(1000, 1005, { tolerance: 0.01, relative: true }),
+};`,
+  },
+  assertRelation: {
+    title: 'Kiểm chứng định lý & quan hệ hình học kèm sai số định lượng (residual)',
+    summary: 'Kiểm tra 17 quan hệ hình học và trả về AssertResult { passed, residual, tolerance, message }.',
+    definition: 'Hỗ trợ: collinear, concyclic, concurrent, parallel, perpendicular, orthogonal, tangent, inside, between, on-segment, midpoint, equal, equal-distances, power, equal-power, bisector, supplementary.',
+    signature: 'assertRelation(relation: RelationKind, args: readonly unknown[], options?: AssertRelationOptions): AssertResult',
+    exampleCode: `import { assertRelation, createAngleBisector, createCircle } from 'fastgeo';
+
+const cA = createCircle('CA', [0, 0], 1);
+const cB = createCircle('CB', [4, 0], 3);
+const bis = createAngleBisector('bis', [4, 0], [0, 0], [0, 4]);
+return {
+  midpoint: assertRelation('midpoint', [[2, 0], [0, 0], [4, 0]]).passed,
+  equalDistances: assertRelation('equal-distances', [[[0, 0], [3, 4]], [[1, 1], [4, 5]]]).passed,
+  equalPower: assertRelation('equal-power', [[1, 5], cA, [1, 5], cB]).passed,
+  bisector: assertRelation('bisector', [bis, [4, 0], [0, 0], [0, 4]]).passed,
+  supplementary: assertRelation('supplementary', [55, 125], { unit: 'deg' }).passed,
+  collinearResidual: assertRelation('collinear', [[0, 0], [2, 0], [5, 1]]).residual,
+};`,
+  },
+  translate: {
+    title: 'Phép tịnh tiến 2D/3D theo tọa độ (dx, dy, dz?) hoặc VectorInput',
+    summary: 'Tịnh tiến điểm, đoạn thẳng, tam giác, cung, quạt, đường tròn, cô-nic, vectơ và mặt phẳng theo thành phần hoặc vectơ trực tiếp.',
+    definition: 'Hỗ trợ cả translate(entity, dx, dy, dz?) và overload translate(entity, vector) với VectorEntity hoặc tuple [dx, dy] / [dx, dy, dz].',
+    signature: 'translate<T extends GeoEntity>(entity: T, dxOrVector: number | VectorInput, dy?: number, dz?: number): T',
+    exampleCode: `import { createConic, createPoint, createVector, translate } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const P = createPoint('P', 1, 2);
+const v = createVector('v', 3, -1);
+const Q = translate(P, v);
+const ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 4, semiMinor: 2 });
+const ellShifted = translate(ell, [2, 1]);
+return {
+  translatedPoint: [Q.x, Q.y],
+  shiftedConicCenter: [ellShifted.center.x, ellShifted.center.y],
+  svg: renderSvg([P, Q, ell, ellShifted]),
+};`,
+  },
+  rotate: {
+    title: 'Phép quay 2D quanh tâm & phép quay 3D quanh trục Oxyz (hỗ trợ rad/deg)',
+    summary: 'Quay mọi thực thể 2D quanh tâm (bao gồm cô-nic, cung, quạt, vectơ) hoặc quay thực thể 3D theo công thức Rodrigues quanh trục LineEntity, VectorEntity hoặc { point, direction }.',
+    definition: 'Cho phép chọn đơn vị góc "rad" (mặc định) hoặc "deg" thông qua options { center?, axis?, unit? }.',
+    signature: 'rotate<T extends GeoEntity>(entity: T, angle: number, target?: PointInput | LineEntity | RotateAxisSpec | RotateOptions): T',
+    exampleCode: `import { createConic, createLine3D, createPoint, rotate } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });
+const ellRot = rotate(ell, 90, { unit: 'deg' });
+const yAxis = createLine3D('Oy', [0, 0, 0], [0, 1, 0]);
+const p3 = createPoint('P3', 2, 0, 0);
+const p3Rot = rotate(p3, 90, { axis: yAxis, unit: 'deg' });
+return {
+  rotatedConicAngleRad: ellRot.rotation,
+  rotated3DPoint: [p3Rot.x, p3Rot.y, p3Rot.z],
+  svg: renderSvg([ell, ellRot]),
+};`,
+  },
+  invert: {
+    title: 'Phép nghịch đảo 2D qua đường tròn & 3D qua mặt cầu (hỗ trợ phương tích âm)',
+    summary: 'Nghịch đảo điểm, đường thẳng 2D/3D, đường tròn 2D/3D, mặt phẳng và mặt cầu qua CircleEntity, SphereEntity hoặc { center, radius | power }.',
+    definition: 'Biến đổi bảo toàn đường/tròn tổng quát trong cả mặt phẳng lẫn Oxyz; tự xử lý trường hợp đi qua tâm nghịch đảo (đường <-> tròn, mặt phẳng <-> mặt cầu).',
+    signature: 'invert(entity: PointEntity | LineEntity | CircleEntity | PlaneEntity | SphereEntity, target: CircleEntity | SphereEntity | InversionSpec)',
+    exampleCode: `import { createCircle, createLine, createPlane, createPoint, createSphere, invert } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const invC = createCircle('Inv', [0, 0], 3);
+const L = createLine('L', [6, -2], [6, 2]);
+const L_inv = invert(L, invC);
+const sph = createSphere('S', [0, 0, 0], 2);
+const P3_neg = invert(createPoint('P', 2, 0, 0), { center: [0, 0, 0], power: -4 });
+const planeZ4 = createPlane({ id: 'Z4', normal: [0, 0, 1], point: [0, 0, 4] });
+const sphImg = invert(planeZ4, sph);
+return {
+  invertedLineCenter: L_inv.kind === 'circle' ? [L_inv.center.x, L_inv.center.y] : null,
+  negativePowerPt: [P3_neg.x, P3_neg.y, P3_neg.z],
+  planeToSphereRadius: sphImg.kind === 'sphere' ? sphImg.radius : null,
+  svg: renderSvg([invC, L, L_inv]),
+};`,
+  },
+  transformGeo: {
+    title: 'Bộ điều phối phép biến hình (tịnh tiến, quay, đối xứng, vị tự, nghịch đảo, xoắn, đối xứng trượt, chép góc)',
+    summary: 'Áp dụng linh hoạt 8 phép biến hình qua TransformSpec: translate, rotate, reflect, homothety, invert, spiral, glide-reflection và angle-copy.',
+    definition: 'Bổ sung 3 phép biến hình hợp thành 1 bước: spiral (vị tự quay), glide-reflection (đối xứng trượt 2D/3D) và angle-copy (quay theo góc định hướng).',
+    signature: 'transformGeo(entity: GeoEntity, spec: TransformSpec): GeoEntity',
+    exampleCode: `import { createLine, createPoint, transformGeo } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const P = createPoint('P', 2, 1);
+const P_spiral = transformGeo(P, { type: 'spiral', center: [0, 0], ratio: 2, angle: 90, unit: 'deg' });
+const axis = createLine('Ox', [0, 0], [1, 0]);
+const P_glide = transformGeo(P, { type: 'glide-reflection', axis, distance: 3 });
+const P_copy = transformGeo(P, { type: 'angle-copy', between: [[1, 0], [0, 0], [0, 1]], vertex: [0, 0] });
+return {
+  spiral: [P_spiral.x, P_spiral.y],
+  glideReflection: [P_glide.x, P_glide.y],
+  angleCopy: [P_copy.x, P_copy.y],
+  svg: renderSvg([axis, P, P_spiral, P_glide, P_copy]),
+};`,
+  },
+  createTriangle: {
+    title: 'Khởi tạo tam giác & Tam giác đối cực (polarOf)',
+    summary: 'Tạo TriangleEntity từ 3 điểm 2D/3D hoặc dựng tam giác đối cực (polar triangle) của tam giác cho trước qua đường tròn hoặc cô-nic.',
+    definition: 'Với { polarOf: { triangle, wrt } }, ba đỉnh của tam giác mới lần lượt là điểm cực của 3 đường thẳng cạnh BC, CA, AB qua đường tròn hoặc cô-nic.',
+    signature: 'createTriangle(id, A, B, C, opts?) | createTriangle({ id, vertices?, polarOf?, meta? }): TriangleEntity',
+    exampleCode: `import { createCircle, createTriangle } from 'fastgeo';
+import { renderSvg } from 'fastgeo/svg';
+
+const tri = createTriangle('ABC', [2, 1], [-1, 3], [0, -2]);
+const c = createCircle('O', [0, 0], 2);
+const polarTri = createTriangle({ id: 'Polar', polarOf: { triangle: tri, wrt: c } });
+return {
+  vertices: polarTri.vertices.map((v) => [Number(v.x.toFixed(3)), Number(v.y.toFixed(3))]),
+  svg: renderSvg([c, tri, polarTri]),
 };`,
   },
 };
