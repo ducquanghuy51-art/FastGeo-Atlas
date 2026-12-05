@@ -1,0 +1,27 @@
+{
+  "name": "fastgeo-atlas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "FastGeo geometry engine + JSAtlas, an interactive API reference & live playground for FastGeo commands.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:fastgeo": "npm run build -w fastgeo",
+    "test:fastgeo": "npm run test -w fastgeo",
+    "lint": "npm run lint -w fastgeo && npm run lint -w js-atlas",
+    "sync:atlas": "npm run build:fastgeo && npm run sync:libraries -w js-atlas",
+    "verify:atlas": "npm run verify:examples -w js-atlas",
+    "dev": "npm run build:fastgeo && npm run dev -w js-atlas",
+    "build": "npm run build:fastgeo && npm run build -w js-atlas",
+    "check": "npm run lint && npm run test:fastgeo && npm run sync:atlas && npm run verify:atlas && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  }
+}
