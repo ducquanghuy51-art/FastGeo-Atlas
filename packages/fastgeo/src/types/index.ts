@@ -388,12 +388,16 @@ export interface LineEntity extends BaseEntity<'line'> {
   readonly a: number;
   readonly b: number;
   readonly c: number;
+  readonly direction?: Point3D | undefined;
+  readonly is3D?: boolean | undefined;
   readonly segment?: boolean | undefined;
 }
 
 export interface CircleEntity extends BaseEntity<'circle'> {
   readonly center: PointEntity;
   readonly radius: number;
+  readonly normal?: Point3D | undefined;
+  readonly is3D?: boolean | undefined;
 }
 
 export interface ArcEntity extends BaseEntity<'arc'> {
@@ -404,12 +408,16 @@ export interface ArcEntity extends BaseEntity<'arc'> {
   readonly anticlockwise?: boolean | undefined;
 }
 
+export type SectorKind = 'sector' | 'segment' | 'annulus';
+
 export interface SectorEntity extends BaseEntity<'sector'> {
   readonly center: PointEntity;
   readonly radius: number;
   readonly startAngle: number;
   readonly endAngle: number;
   readonly anticlockwise?: boolean | undefined;
+  readonly sectorType?: SectorKind | undefined;
+  readonly innerRadius?: number | undefined;
 }
 
 export interface TriangleEntity extends BaseEntity<'triangle'> {
@@ -462,17 +470,151 @@ export type TriangleCenterKind =
   | 'centroid'
   | 'circumcenter'
   | 'incenter'
+  | 'excenter'
   | 'orthocenter'
   | 'nine-point'
   | 'gergonne'
   | 'nagel'
-  | 'symmedian';
+  | 'symmedian'
+  | 'feuerbach'
+  | 'fermat'
+  | 'fermat-1'
+  | 'fermat-2'
+  | 'spieker'
+  | 'bevan'
+  | 'brocard-1'
+  | 'brocard-2'
+  | 'schiffler'
+  | 'kosnita'
+  | 'steiner'
+  | 'tarry'
+  | 'taylor'
+  | 'isodynamic'
+  | 'isodynamic-1'
+  | 'isodynamic-2'
+  | 'isodynamic1'
+  | 'isodynamic2'
+  | 'terquem'
+  | 'terquem-point'
+  | 'musselman'
+  | 'johnson';
 
-export type SpecialCircleKind = 'circumcircle' | 'incircle' | 'nine-point' | 'excircle';
+export type SpecialCircleKind =
+  | 'circumcircle'
+  | 'incircle'
+  | 'nine-point'
+  | 'excircle'
+  | 'apollonius'
+  | 'orthogonal'
+  | 'mixtilinear'
+  | 'mixtilinear-excircle'
+  | 'spieker'
+  | 'fuhrmann'
+  | 'brocard'
+  | 'first-lemoine'
+  | 'second-lemoine'
+  | 'taylor'
+  | 'tucker'
+  | 'adams'
+  | 'hagge'
+  | 'pedal'
+  | 'terquem-circle'
+  | 'coaxial'
+  | 'tangent-ppl'
+  | 'tangent-pll'
+  | 'tangent-ppc'
+  | 'tangent-llr'
+  | 'tangent-ccc';
 
-export type TheoremLineKind = 'euler' | 'simson' | 'polar' | 'radical-axis';
+export type TangentCircleProblemKind = 'ppl' | 'pll' | 'ppc' | 'llr' | 'ccc';
 
-export type ConjugateKind = 'isogonal' | 'isotomic' | 'harmonic' | 'pole';
+export type ApolloniusContactMode = 'external' | 'internal' | 1 | -1;
+
+export type TriangleVertexKind = 'A' | 'B' | 'C';
+
+export type TriangleSideKind = 'BC' | 'CA' | 'AB';
+
+export type TouchpointCircleKind = 'incircle' | 'excircle';
+
+export type TheoremLineKind =
+  | 'euler'
+  | 'simson'
+  | 'polar'
+  | 'radical-axis'
+  | 'steiner'
+  | 'newton'
+  | 'pascal'
+  | 'pappus'
+  | 'desargues'
+  | 'lemoine-axis'
+  | 'orthic-axis'
+  | 'droz-farny'
+  | 'monge'
+  | 'chord-of-contact'
+  | 'butterfly-chord'
+  | 'trilinear-polar'
+  | 'isogonal-line'
+  | 'splitter'
+  | 'cleaver'
+  | 'external-bisector-axis'
+  | 'common-perpendicular';
+
+export type BitangentBranch = 'all' | 'external' | 'internal';
+
+export type ConjugateKind =
+  | 'isogonal'
+  | 'isotomic'
+  | 'harmonic'
+  | 'pole'
+  | 'cyclocevian'
+  | 'terquem'
+  | 'terquem-point';
+
+export type RandomPointMode =
+  | 'on-segment'
+  | 'on-line'
+  | 'on-circle'
+  | 'in-circle'
+  | 'on-triangle'
+  | 'in-triangle'
+  | 'on-arc'
+  | 'on-conic'
+  | 'in-conic'
+  | 'in-box'
+  | 'on-sphere'
+  | 'in-sphere';
+
+export interface RandomPointsSpec {
+  readonly mode?: RandomPointMode | undefined;
+  readonly on?: GeoEntity | undefined;
+  readonly in?:
+    | GeoEntity
+    | {
+        readonly rangeX: readonly [number, number];
+        readonly rangeY: readonly [number, number];
+        readonly rangeZ?: readonly [number, number] | undefined;
+      }
+    | undefined;
+  readonly segment?:
+    | LineEntity
+    | readonly [PointEntity | Point2D | Point3D, PointEntity | Point2D | Point3D]
+    | undefined;
+  readonly line?: LineEntity | undefined;
+  readonly circle?: CircleEntity | undefined;
+  readonly triangle?: TriangleEntity | undefined;
+  readonly arc?: ArcEntity | undefined;
+  readonly conic?: ConicEntity | undefined;
+  readonly sphere?: SphereEntity | undefined;
+  readonly rangeX?: readonly [number, number] | undefined;
+  readonly rangeY?: readonly [number, number] | undefined;
+  readonly rangeZ?: readonly [number, number] | undefined;
+  readonly tRange?: readonly [number, number] | undefined;
+  readonly seed?: number | undefined;
+  readonly id?: Identifier | undefined;
+  readonly idPrefix?: string | undefined;
+}
+
+export type SimilarityCenterKind = 'external' | 'internal';
 
 export type CoordinateSystemKind = 'barycentric' | 'trilinear';
 
@@ -509,3 +651,310 @@ export interface LegendSpec {
   readonly title?: string | undefined;
   readonly items: readonly LegendItem[];
 }
+
+export type TriangleLengthKind =
+  | 'side'
+  | 'altitude'
+  | 'median'
+  | 'bisector'
+  | 'external-bisector';
+
+export type SpecialQuadrilateralKind =
+  | 'square'
+  | 'rectangle'
+  | 'parallelogram'
+  | 'rhombus'
+  | 'trapezoid';
+
+export interface TrigRatiosResult {
+  readonly kind: 'trig-ratios';
+  readonly angle: MathValue;
+  readonly sin: MathValue;
+  readonly cos: MathValue;
+  readonly tan: MathValue;
+  readonly cot: MathValue;
+}
+
+export interface RightTriangleInput {
+  readonly a?: number | undefined;
+  readonly b?: number | undefined;
+  readonly c?: number | undefined;
+  readonly h?: number | undefined;
+  readonly bPrime?: number | undefined;
+  readonly cPrime?: number | undefined;
+  readonly angleB?: number | undefined;
+  readonly angleC?: number | undefined;
+  readonly triangle?: TriangleEntity | undefined;
+  readonly tolerance?: number | undefined;
+}
+
+export interface RightTriangleMetrics {
+  readonly kind: 'right-triangle-metrics';
+  readonly a: MathValue;
+  readonly b: MathValue;
+  readonly c: MathValue;
+  readonly h: MathValue;
+  readonly bPrime: MathValue;
+  readonly cPrime: MathValue;
+  readonly angleB: MathValue;
+  readonly angleC: MathValue;
+  readonly area: MathValue;
+  readonly perimeter: MathValue;
+}
+
+export interface RegularPolygonSpec {
+  readonly side?: number | undefined;
+  readonly circumradius?: number | undefined;
+  readonly inradius?: number | undefined;
+}
+
+export interface RegularPolygonMetrics {
+  readonly kind: 'regular-polygon-metrics';
+  readonly sides: number;
+  readonly sideLength: MathValue;
+  readonly circumradius: MathValue;
+  readonly inradius: MathValue;
+  readonly perimeter: MathValue;
+  readonly area: MathValue;
+  readonly interiorAngle: MathValue;
+  readonly exteriorAngle: MathValue;
+}
+
+export interface SpecialQuadrilateralSpec {
+  readonly side?: number | undefined;
+  readonly diagonal?: number | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+  readonly length?: number | undefined;
+  readonly base?: number | undefined;
+  readonly a?: number | undefined;
+  readonly b?: number | undefined;
+  readonly angle?: number | undefined;
+  readonly d1?: number | undefined;
+  readonly d2?: number | undefined;
+  readonly base1?: number | undefined;
+  readonly base2?: number | undefined;
+  readonly leg1?: number | undefined;
+  readonly leg2?: number | undefined;
+  readonly isosceles?: boolean | undefined;
+  readonly tolerance?: number | undefined;
+}
+
+export interface QuadrilateralMetrics {
+  readonly kind: 'quadrilateral-metrics';
+  readonly shape: SpecialQuadrilateralKind;
+  readonly area: MathValue;
+  readonly perimeter: MathValue;
+  readonly diagonal?: MathValue | undefined;
+  readonly side?: MathValue | undefined;
+  readonly height?: MathValue | undefined;
+  readonly midsegment?: MathValue | undefined;
+}
+
+export type VectorInput = VectorEntity | Point2D | Point3D;
+
+export type SolidKind =
+  | 'cone'
+  | 'cylinder'
+  | 'frustum'
+  | 'sphere'
+  | 'cube'
+  | 'cuboid'
+  | 'prism'
+  | 'pyramid'
+  | 'tetrahedron';
+
+export interface SolidSpec {
+  readonly radius?: number | undefined;
+  readonly diameter?: number | undefined;
+  readonly radius1?: number | undefined;
+  readonly radius2?: number | undefined;
+  readonly r1?: number | undefined;
+  readonly r2?: number | undefined;
+  readonly height?: number | undefined;
+  readonly slantHeight?: number | undefined;
+  readonly apexAngle?: number | undefined;
+  readonly halfAngle?: number | undefined;
+  readonly side?: number | undefined;
+  readonly a?: number | undefined;
+  readonly b?: number | undefined;
+  readonly c?: number | undefined;
+  readonly length?: number | undefined;
+  readonly width?: number | undefined;
+  readonly diagonal?: number | undefined;
+  readonly volume?: number | undefined;
+  readonly surfaceArea?: number | undefined;
+  readonly totalArea?: number | undefined;
+  readonly lateralArea?: number | undefined;
+  readonly baseArea?: number | undefined;
+  readonly basePerimeter?: number | undefined;
+  readonly basePoints?: readonly (PointEntity | Point2D | Point3D)[] | undefined;
+  readonly topOffset?: VectorInput | undefined;
+  readonly apex?: PointEntity | Point2D | Point3D | undefined;
+  readonly vertices?:
+    | readonly [
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+      ]
+    | undefined;
+  readonly tolerance?: number | undefined;
+}
+
+export interface SolidMetrics {
+  readonly kind: 'solid-metrics';
+  readonly shape: SolidKind;
+  readonly volume: MathValue;
+  readonly totalArea?: MathValue | undefined;
+  readonly lateralArea?: MathValue | undefined;
+  readonly baseArea?: MathValue | undefined;
+  readonly topArea?: MathValue | undefined;
+  readonly height?: MathValue | undefined;
+  readonly slantHeight?: MathValue | undefined;
+  readonly radius?: MathValue | undefined;
+  readonly radius2?: MathValue | undefined;
+  readonly diagonal?: MathValue | undefined;
+}
+
+export interface DistanceExtremaResult {
+  readonly kind: 'distance-extrema';
+  readonly minDistance: MathValue;
+  readonly closestPoint: PointEntity;
+  readonly maxDistance?: MathValue | undefined;
+  readonly farthestPoint?: PointEntity | undefined;
+}
+
+export type LinePlaneExtremaObjective =
+  | 'sum-distances'
+  | 'diff-distances'
+  | 'weighted-sq'
+  | 'weighted-vector';
+
+export interface LinePlaneExtremaOptions {
+  readonly objective?: LinePlaneExtremaObjective | undefined;
+  readonly weights?: readonly number[] | undefined;
+  readonly id?: Identifier | undefined;
+  readonly tolerance?: number | undefined;
+  readonly meta?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface LinePlaneExtremaResult {
+  readonly kind: 'line-plane-extrema';
+  readonly objective: LinePlaneExtremaObjective;
+  readonly mode: 'min' | 'max';
+  readonly value: MathValue;
+  readonly point: PointEntity;
+  readonly weights: readonly number[];
+}
+
+export interface OptimizeOptions {
+  readonly tolerance?: number | undefined;
+  readonly maxIterations?: number | undefined;
+  readonly signal?: AbortSignalLike | undefined;
+  readonly mode?: 'min' | 'max' | undefined;
+  readonly samples?: number | undefined;
+}
+
+export type IntersectionDomain = 'line' | 'segment' | 'ray';
+
+export type IntersectionSelector =
+  | 'all'
+  | 'first'
+  | 'second'
+  | 'near'
+  | 'far'
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 0
+  | 1;
+
+export type AngleUnit = 'rad' | 'deg';
+
+export interface ComputeAngleOptions {
+  readonly unit?: AngleUnit | undefined;
+  readonly signed?: boolean | undefined;
+  readonly directed?: boolean | undefined;
+  readonly normal?: VectorInput | undefined;
+}
+
+export interface AreaOptions {
+  readonly signed?: boolean | undefined;
+  readonly normal?: VectorInput | undefined;
+}
+
+export type SegmentRatioMode = 'ratio' | 'signed' | 'cross-ratio' | 'simple-ratio';
+
+export interface SegmentRatioOptions {
+  readonly mode?: SegmentRatioMode | undefined;
+  readonly signed?: boolean | undefined;
+  readonly tolerance?: number | undefined;
+}
+
+export type ValueFormatKind = 'dec' | 'frac' | 'surd' | 'raw';
+
+export interface GetValueOptions {
+  readonly strict?: boolean | undefined;
+  readonly unit?: AngleUnit | undefined;
+  readonly format?: ValueFormatKind | undefined;
+  readonly precision?: number | undefined;
+  readonly parenthesized?: boolean | undefined;
+  readonly maxDenominator?: number | undefined;
+}
+
+export type ExprScopeValue = number | MathValue | GeoEntity;
+
+export type GeoSolveSpec =
+  | {
+      readonly type: 'distance';
+      readonly from: PointEntity | Point2D | Point3D | LineEntity | PlaneEntity;
+      readonly to: PointEntity | Point2D | Point3D | LineEntity | PlaneEntity;
+    }
+  | {
+      readonly type: 'angle';
+      readonly between:
+        | readonly [PointEntity | Point2D | Point3D, PointEntity | Point2D | Point3D, PointEntity | Point2D | Point3D]
+        | readonly [VectorEntity | LineEntity | PlaneEntity, VectorEntity | LineEntity | PlaneEntity];
+      readonly unit?: AngleUnit | undefined;
+      readonly signed?: boolean | undefined;
+      readonly directed?: boolean | undefined;
+      readonly normal?: VectorInput | undefined;
+    }
+  | {
+      readonly type: 'triangle-area' | 'area' | 'polygon-area';
+      readonly of?: TriangleEntity | CircleEntity | SectorEntity | ConicEntity | undefined;
+      readonly points?: readonly (PointEntity | Point2D | Point3D)[] | undefined;
+      readonly vertices?: readonly (PointEntity | Point2D | Point3D)[] | undefined;
+      readonly signed?: boolean | undefined;
+      readonly normal?: VectorInput | undefined;
+    }
+  | {
+      readonly type: 'perimeter';
+      readonly of?: TriangleEntity | CircleEntity | SectorEntity | ConicEntity | SphereEntity | undefined;
+      readonly points?: readonly (PointEntity | Point2D | Point3D)[] | undefined;
+      readonly vertices?: readonly (PointEntity | Point2D | Point3D)[] | undefined;
+    }
+  | {
+      readonly type: 'tetrahedron-volume';
+      readonly points: readonly [
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+        PointEntity | Point2D | Point3D,
+      ];
+      readonly signed?: boolean | undefined;
+    }
+  | {
+      readonly type: 'power' | 'tangent-length';
+      readonly point: PointEntity | Point2D | Point3D;
+      readonly circle?: CircleEntity | undefined;
+      readonly sphere?: SphereEntity | undefined;
+    }
+  | {
+      readonly type: 'barycentric-coords';
+      readonly point: PointEntity | Point2D | Point3D;
+      readonly triangle: TriangleEntity;
+    };
+

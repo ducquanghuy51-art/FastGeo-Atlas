@@ -34,7 +34,7 @@ test('fastgeo v2 package.json contract (8 subpaths, 0 deps, sideEffects: false)'
   }
 });
 
-test('fastgeo v2 runtime API surface budget (60-110) & all exports defined', async () => {
+test('fastgeo v2 runtime API surface budget (60-160) & all exports defined', async () => {
   const unique = new Set<string>();
   for (const [sub, target] of Object.entries(pkgJson.exports)) {
     if (sub === './types') continue;
@@ -45,7 +45,7 @@ test('fastgeo v2 runtime API surface budget (60-110) & all exports defined', asy
     }
   }
   assert.ok(
-    unique.size >= 60 && unique.size <= 110,
-    `Runtime exports (${unique.size}) outside budget [60, 110]`,
+    unique.size >= 60 && unique.size <= 160,
+    `Runtime exports (${unique.size}) outside budget [60, 160]`,
   );
 });

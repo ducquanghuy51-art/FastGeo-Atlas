@@ -213,11 +213,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-createarc",
               "groupId": "fastgeo-data-create",
               "name": "createArc",
-              "title": "createArc (fastgeo)",
+              "title": "Khởi tạo cung tròn (theo 2 điểm trên đường tròn, 3 điểm, hoặc dây cung + bán kính)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo ArcEntity theo góc đầu/cuối, theo đường tròn + 2 điểm mút (cung nhỏ/lớn hoặc chiều quay), đi qua 3 điểm, hoặc theo 2 đầu dây cung và bán kính.",
+              "definition": "Tương thích trực tiếp với getValue(arc, \"angle\"|\"length\"|\"chordLength\") và renderSvg.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -226,20 +226,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createArc } from 'fastgeo';",
+                "signature": "createArc(options: CreateArcOptions) | createArc(id, center, radius, startAngle, endAngle, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createArc } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst arc = createArc('Arc1', [0, 0], 4, 0, Math.PI * 0.75);\nreturn { radius: arc.radius, length: arc.length, svg: renderSvg([arc]) };"
+              "exampleCode": "import { createArc, createCircle, getValue } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('O', [0, 0], 4);\nconst arcMinor = createArc({ id: 'arc1', circle: c, from: [4, 0], to: [0, 4] });\nconst arc3 = createArc({ id: 'arc2', points: [[4, 0], [0, -4], [-4, 0]] });\nreturn {\n  minorLength: getValue(arcMinor, 'length').value,\n  arc3Angle: getValue(arc3, 'angle').value,\n  svg: renderSvg([c, arcMinor, arc3]),\n};"
             },
             {
               "id": "fastgeo-createcircle",
               "groupId": "fastgeo-data-create",
               "name": "createCircle",
-              "title": "createCircle (fastgeo)",
+              "title": "Khởi tạo đường tròn 2D/3D (hệ số bậc 2, đường kính, 3 điểm, đồng tâm, tiếp xúc, tâm thuộc đường)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Dựng CircleEntity từ tâm–bán kính, điểm đi qua, hệ số x²+y²+Dx+Ey+F=0, đường kính, 3 điểm (2D/3D), đồng tâm, tiếp xúc đường thẳng hoặc tâm nằm trên đường thẳng và qua 2 điểm.",
+              "definition": "Hỗ trợ cả đường tròn trong không gian Oxyz khi truyền normal hoặc 3 điểm 3D.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -248,20 +248,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createCircle } from 'fastgeo';",
+                "signature": "createCircle(options: CreateCircleOptions) | createCircle(id, center, radiusOrThrough, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createCircle, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst O = createPoint('O', 1, 2);\nconst c = createCircle('cO', O, 3.5);\nreturn { center: [c.center.x, c.center.y], radius: c.radius, circumference: c.circumference, svg: renderSvg([O, c]) };"
+              "exampleCode": "import { createCircle, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst cCoeffs = createCircle({ id: 'c1', coefficients: [-4, 6, -12] });\nconst tan = createLine({ id: 't', horizontal: 5 });\nconst cTan = createCircle({ id: 'c2', concentricTo: cCoeffs, tangentTo: tan });\nreturn {\n  center: [cCoeffs.center.x, cCoeffs.center.y],\n  radiusCoeffs: cCoeffs.radius,\n  radiusTangent: cTan.radius,\n  svg: renderSvg([cCoeffs, cTan, tan]),\n};"
             },
             {
               "id": "fastgeo-createconic",
               "groupId": "fastgeo-data-create",
               "name": "createConic",
-              "title": "createConic (fastgeo)",
+              "title": "Khởi tạo Elip, Hypebol, Parabol (2 tiêu điểm, tiêu điểm + đường chuẩn + tâm sai, 5 điểm)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo ConicEntity từ thông số chính tắc, phương trình bậc 2 tổng quát, cặp tiêu điểm + tổng/hiệu khoảng cách, tiêu điểm + đường chuẩn + tâm sai, hoặc khớp chính xác qua 5 điểm.",
+              "definition": "Tự động nhận dạng conicType khi dùng coefficients hoặc points (5 điểm).",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -270,42 +270,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createConic } from 'fastgeo';",
+                "signature": "createConic(options: CreateConicOptions): ConicEntity",
                 "parameters": []
               },
-              "exampleCode": "import { createConic } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst el = createConic({ id: 'E1', conicType: 'ellipse', center: [0, 0], semiMajor: 5, semiMinor: 3, rotation: 0.2 });\nreturn { conicType: el.conicType, eccentricity: el.eccentricity, svg: renderSvg([el]) };"
-            },
-            {
-              "id": "fastgeo-createconjugatepoint",
-              "groupId": "fastgeo-data-create",
-              "name": "createConjugatePoint",
-              "title": "createConjugatePoint (fastgeo)",
-              "kind": "function",
-              "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
-              "modules": [
-                {
-                  "name": "fastgeo",
-                  "purpose": "Subpath export ."
-                }
-              ],
-              "relatedApis": [],
-              "syntax": {
-                "signature": "import { createConjugatePoint } from 'fastgeo';",
-                "parameters": []
-              },
-              "exampleCode": "import { createConjugatePoint, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 5]);\nconst iso = createConjugatePoint('P_iso', { triangle: tri, point: [2.2, 1.5] }, 'isogonal');\nreturn { conjugate: [iso.x, iso.y], svg: renderSvg([tri, iso]) };"
+              "exampleCode": "import { computeArea, computeConicFoci, createConic, createLine } from 'fastgeo';\n\nconst ell = createConic({ id: 'E', foci: [[-3, 0], [3, 0]], sumDistances: 10 });\nconst par = createConic({ id: 'P', focus: [2, 0], directrix: createLine({ id: 'd', vertical: -2 }) });\nconst fit = createConic({ id: 'C5', points: [[3, 0], [-3, 0], [0, 2], [0, -2], [3 * Math.SQRT1_2, 2 * Math.SQRT1_2]] });\nreturn {\n  ellipseArea: computeArea(ell).value,\n  parabolaFocus: computeConicFoci(par).map((p) => [p.x, p.y]),\n  fittedType: fit.conicType,\n  fittedSemiMajor: fit.semiMajor,\n};"
             },
             {
               "id": "fastgeo-createline",
               "groupId": "fastgeo-data-create",
               "name": "createLine",
-              "title": "createLine (fastgeo)",
+              "title": "Khởi tạo đường thẳng 2D/3D (hệ số góc, đoạn chắn, góc, pháp tuyến, song song/vuông góc)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo LineEntity theo 2 điểm, phương trình tổng quát, slope+intercept, intercepts, horizontal/vertical, angle, normal, parallelTo hoặc perpTo (2D & 3D).",
+              "definition": "Hỗ trợ cả đường thẳng Oxy và đoạn/đường thẳng Oxyz khi đầu vào có tọa độ z hoặc tham chiếu đường 3D.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -314,20 +292,42 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createLine } from 'fastgeo';",
+                "signature": "createLine(options: CreateLineOptions) | createLine(id, p1, p2, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createLine, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst A = createPoint('A', -2, 1);\nconst B = createPoint('B', 4, 3);\nconst seg = createLine('AB', A, B, { segment: true });\nreturn { length: seg.length, slope: seg.slope, svg: renderSvg([A, B, seg]) };"
+              "exampleCode": "import { createLine, isPerpendicular } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst lSlope = createLine({ id: 'd1', slope: 1, intercept: 1 });\nconst lInt = createLine({ id: 'd2', intercepts: [4, 4] });\nconst lVert = createLine({ id: 'd3', vertical: 2 });\nconst lHoriz = createLine({ id: 'd4', horizontal: 3 });\nreturn {\n  slopeEq: [lSlope.a, lSlope.b, lSlope.c],\n  interceptEq: [lInt.a, lInt.b, lInt.c],\n  orthogonalAxes: isPerpendicular(lVert, lHoriz),\n  svg: renderSvg([lSlope, lInt, lVert, lHoriz]),\n};"
+            },
+            {
+              "id": "fastgeo-createline3d",
+              "groupId": "fastgeo-data-create",
+              "name": "createLine3D",
+              "title": "Đường thẳng trong không gian Oxyz (tham số / chính tắc)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Khởi tạo đường thẳng 3D trong Oxyz từ điểm đi qua và vectơ chỉ phương hoặc từ hai điểm 3D.",
+              "definition": "Lưu trữ is3D = true và vectơ chỉ phương đơn vị direction: [ux, uy, uz], tương thích với computeDistance, computeAngle, isParallel, isPerpendicular và intersectLines.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createLine3D(id: Identifier, point: PointInput, direction: VectorEntity | Point3D, options?): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeAngle, computeDistance, createLine3D, createPlane, formatGeo, intersectLines, isParallel } from 'fastgeo';\n\nconst d1 = createLine3D('d1', [1, 0, 2], [2, 0, 0]);\nconst d2 = createLine3D({ id: 'd2', point: [4, -1, 2], direction: [0, 3, 0] });\nconst planeXY = createPlane({ id: 'Oxy', point: [0, 0, 0], normal: [0, 0, 1] });\nconst hit = intersectLines('M', d1, d2);\nreturn {\n  formatted: formatGeo(d1),\n  intersection: [hit.x, hit.y, hit.z],\n  angleDeg: ((computeAngle(d1, d2).value ?? 0) * 180) / Math.PI,\n  parallelToOxy: isParallel(d1, planeXY),\n  distToOxy: computeDistance(d1, planeXY).value,\n};"
             },
             {
               "id": "fastgeo-createplane",
               "groupId": "fastgeo-data-create",
               "name": "createPlane",
-              "title": "createPlane (fastgeo)",
+              "title": "Khởi tạo mặt phẳng Oxyz (cặp VTCP, đoạn chắn, tiếp diện, song song/vuông góc, phân giác, đẳng phương)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo PlaneEntity 3D qua 3 điểm, điểm + pháp tuyến, 2 VTCP, đoạn chắn, mặt tọa độ (xy/yz/zx), trung trực đoạn 3D, tiếp diện mặt cầu, mặt phân giác hoặc mặt phẳng đẳng phương.",
+              "definition": "Mặt phẳng được chuẩn hóa dạng ax + by + cz + d = 0 với normal đơn vị.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -336,20 +336,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createPlane } from 'fastgeo';",
+                "signature": "createPlane(options: CreatePlaneOptions) | createPlane(id, point, normal, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createPlane } from 'fastgeo';\n\nconst pl = createPlane('Pi', [1, 2, 0], [2, -1, 2]);\nreturn { normal: pl.normal, d: pl.d, equation: pl.equation };"
+              "exampleCode": "import { computeDistance, createPlane, createSphere, formatGeo } from 'fastgeo';\n\nconst oxy = createPlane({ id: 'Oxy', special: 'Oxy' });\nconst pInt = createPlane({ id: 'P', intercepts: [2, 3, 6] });\nconst sph = createSphere('S', [0, 0, 0], 3);\nconst pTan = createPlane({ id: 'T', tangentTo: sph, at: [1, 2, 2] });\nreturn {\n  oxy: formatGeo(oxy),\n  pInt: formatGeo(pInt),\n  distToSphereCenter: computeDistance([0, 0, 0], pTan).value,\n};"
             },
             {
               "id": "fastgeo-createpoint",
               "groupId": "fastgeo-data-create",
               "name": "createPoint",
-              "title": "createPoint (fastgeo)",
+              "title": "Khởi tạo Điểm 2D/3D, Hình bình hành, Tâm thấu xạ, Poncelet, Johnson & Điểm ngẫu nhiên",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo điểm từ tọa độ (x, y, z?), hoàn thành hình bình hành ABCD (parallelogram), tâm phối cảnh Desargues (perspectiveCenter), điểm Euler–Poncelet của 4 điểm (poncelet), điểm đồng quy 3 đường tròn Johnson (johnson), hoặc sinh điểm ngẫu nhiên có hạt giống (random).",
+              "definition": "Hỗ trợ cả chữ ký truyền tham số createPoint(id, x, y, z?) lẫn object options { id, parallelogram | perspectiveCenter | poncelet | johnson | random }.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -358,42 +358,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createPoint } from 'fastgeo';",
+                "signature": "createPoint(idOrOpts: Identifier | CreatePointOptions, x?, y?, zOrOpts?, opts?): PointEntity",
                 "parameters": []
               },
-              "exampleCode": "import { createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst P = createPoint('P', 2.5, 4.0);\nconst Q = createPoint({ id: 'Q', x: -1.5, y: 2.0, z: 3.0 });\nreturn { p2d: [P.x, P.y], q3d: [Q.x, Q.y, Q.z], svg: renderSvg([P, Q]) };"
-            },
-            {
-              "id": "fastgeo-createpointcoordinates",
-              "groupId": "fastgeo-data-create",
-              "name": "createPointCoordinates",
-              "title": "createPointCoordinates (fastgeo)",
-              "kind": "function",
-              "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
-              "modules": [
-                {
-                  "name": "fastgeo",
-                  "purpose": "Subpath export ."
-                }
-              ],
-              "relatedApis": [],
-              "syntax": {
-                "signature": "import { createPointCoordinates } from 'fastgeo';",
-                "parameters": []
-              },
-              "exampleCode": "import { createPointCoordinates, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst P = createPointCoordinates('P', tri, [1, 2, 1], 'barycentric');\nreturn { coords: [P.x, P.y], svg: renderSvg([tri, P]) };"
+              "exampleCode": "import { createCircle, createPoint, createTriangle, homothety } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst P = createPoint('P', 1, 2);\nconst paraD = createPoint({ id: 'D', parallelogram: [[0, 0], [4, 1], [5, 4]] });\nconst t1 = createTriangle('T1', [0, 0], [4, 0], [1, 3]);\nconst t2 = homothety(t1, [-2, 1], 1.5);\nconst persp = createPoint({ id: 'S', perspectiveCenter: { t1, t2 } });\nconst ponc = createPoint({ id: 'Ponc', poncelet: [[0, 0], [6, 0], [5, 4], [1, 3.5]] });\nconst randPt = createPoint({ id: 'R0', random: { circle: createCircle('C', [0, 0], 5), seed: 42 } });\nreturn {\n  pointP: [P.x, P.y],\n  parallelogramD: [paraD.x, paraD.y],\n  perspectiveCenter: [persp.x, persp.y],\n  poncelet: [ponc.x, ponc.y],\n  randomOnCircle: [randPt.x, randPt.y],\n  svg: renderSvg([t1, t2, persp, ponc, randPt]),\n};"
             },
             {
               "id": "fastgeo-createsector",
               "groupId": "fastgeo-data-create",
               "name": "createSector",
-              "title": "createSector (fastgeo)",
+              "title": "Khởi tạo hình quạt, hình viên phân và hình vành khăn",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tạo SectorEntity với sectorType = \"sector\" (quạt tròn), \"segment\" (viên phân) hoặc \"annulus\" (vành khăn có innerRadius).",
+              "definition": "Hỗ trợ đầy đủ computeArea và getValue(\"area\"|\"perimeter\"|\"innerRadius\") cho cả 3 loại miền tròn.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -402,42 +380,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createSector } from 'fastgeo';",
+                "signature": "createSector(options: CreateSectorOptions) | createSector(id, center, radius, startAngle, endAngle, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createSector } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst sec = createSector('Sec1', [1, 1], 5, 0, Math.PI / 3);\nreturn { radius: sec.radius, area: sec.area, svg: renderSvg([sec]) };"
-            },
-            {
-              "id": "fastgeo-createspecialcircle",
-              "groupId": "fastgeo-data-create",
-              "name": "createSpecialCircle",
-              "title": "createSpecialCircle (fastgeo)",
-              "kind": "function",
-              "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
-              "modules": [
-                {
-                  "name": "fastgeo",
-                  "purpose": "Subpath export ."
-                }
-              ],
-              "relatedApis": [],
-              "syntax": {
-                "signature": "import { createSpecialCircle } from 'fastgeo';",
-                "parameters": []
-              },
-              "exampleCode": "import { createSpecialCircle, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [5, 0], [2, 4]);\nconst inc = createSpecialCircle('inc', tri, 'incircle');\nreturn { center: [inc.center.x, inc.center.y], radius: inc.radius, svg: renderSvg([tri, inc]) };"
+              "exampleCode": "import { computeArea, createSector, getValue } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst sec = createSector({ id: 'Q', center: [0, 0], radius: 4, startAngle: 0, endAngle: Math.PI / 2 });\nconst seg = createSector({ id: 'VP', center: [0, 0], radius: 4, startAngle: 0, endAngle: Math.PI / 2, sectorType: 'segment' });\nconst ann = createSector({ id: 'VK', center: [0, 0], radius: 5, innerRadius: 3, sectorType: 'annulus' });\nreturn {\n  sectorArea: computeArea(sec).value,\n  segmentArea: computeArea(seg).value,\n  annulusArea: computeArea(ann).value,\n  annulusPerimeter: getValue(ann, 'perimeter').value,\n  svg: renderSvg([sec]),\n};"
             },
             {
               "id": "fastgeo-createsphere",
               "groupId": "fastgeo-data-create",
               "name": "createSphere",
-              "title": "createSphere (fastgeo)",
+              "title": "Khởi tạo mặt cầu Oxyz (hệ số bậc 2, đường kính, 4 điểm, đồng tâm, tiếp xúc mặt phẳng)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Dựng SphereEntity từ tâm–bán kính, điểm đi qua, đường kính, 4 điểm không đồng phẳng, phương trình khai triển, đồng tâm hoặc tiếp xúc mặt phẳng.",
+              "definition": "Hỗ trợ cả [D, E, F, G] và [A, B, C, D, E] cho phương trình mặt cầu trong Oxyz.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -446,32 +402,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createSphere } from 'fastgeo';",
+                "signature": "createSphere(options: CreateSphereOptions) | createSphere(id, center, radiusOrThrough, options?)",
                 "parameters": []
               },
-              "exampleCode": "import { createSphere } from 'fastgeo';\n\nconst sp = createSphere('S1', [0, 1, -2], 3);\nreturn { radius: sp.radius, volume: sp.volume, surfaceArea: sp.surfaceArea };"
-            },
-            {
-              "id": "fastgeo-createtheoremline",
-              "groupId": "fastgeo-data-create",
-              "name": "createTheoremLine",
-              "title": "createTheoremLine (fastgeo)",
-              "kind": "function",
-              "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
-              "modules": [
-                {
-                  "name": "fastgeo",
-                  "purpose": "Subpath export ."
-                }
-              ],
-              "relatedApis": [],
-              "syntax": {
-                "signature": "import { createTheoremLine } from 'fastgeo';",
-                "parameters": []
-              },
-              "exampleCode": "import { createTheoremLine, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [1.2, 4.2]);\nconst euler = createTheoremLine('Euler', tri, 'euler');\nreturn { equation: euler.equation, svg: renderSvg([tri, euler]) };"
+              "exampleCode": "import { createPlane, createSphere, formatGeo } from 'fastgeo';\n\nconst s1 = createSphere({ id: 'S1', coefficients: [-2, 4, -6, -11] });\nconst plane = createPlane({ id: 'P', normal: [0, 0, 1], d: -1 });\nconst s2 = createSphere({ id: 'S2', concentricTo: s1, tangentTo: plane });\nreturn {\n  sphere1: formatGeo(s1),\n  sphere2Radius: s2.radius,\n};"
             },
             {
               "id": "fastgeo-createtriangle",
@@ -494,28 +428,6 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('Tri1', [0, 0], [5, 0], [1.5, 3.5]);\nreturn { area: tri.area, perimeter: tri.perimeter, sides: tri.sides, svg: renderSvg([tri]) };"
-            },
-            {
-              "id": "fastgeo-createtrianglecenter",
-              "groupId": "fastgeo-data-create",
-              "name": "createTriangleCenter",
-              "title": "createTriangleCenter (fastgeo)",
-              "kind": "function",
-              "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-create, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
-              "modules": [
-                {
-                  "name": "fastgeo",
-                  "purpose": "Subpath export ."
-                }
-              ],
-              "relatedApis": [],
-              "syntax": {
-                "signature": "import { createTriangleCenter } from 'fastgeo';",
-                "parameters": []
-              },
-              "exampleCode": "import { createTriangle, createTriangleCenter } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [1.5, 4.5]);\nconst G = createTriangleCenter('G', tri, 'centroid');\nconst O = createTriangleCenter('O', tri, 'circumcenter');\nreturn { centroid: [G.x, G.y], circumcenter: [O.x, O.y], svg: renderSvg([tri, G, O]) };"
             },
             {
               "id": "fastgeo-createvector",
@@ -547,14 +459,14 @@ export const fastgeoLibrary: JsLibrary = {
           "description": "Đối tượng dẫn xuất chuyên sâu: điểm đặc biệt tam giác, phép biến hình, phân phối xác suất.",
           "items": [
             {
-              "id": "fastgeo-createanglebisector",
+              "id": "fastgeo-createaltitude",
               "groupId": "fastgeo-data-special",
-              "name": "createAngleBisector",
-              "title": "createAngleBisector (fastgeo)",
+              "name": "createAltitude",
+              "title": "Đường cao của tam giác",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-special, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Dựng đoạn/đường cao hạ từ một đỉnh vuông góc xuống đường thẳng cạnh đối diện.",
+              "definition": "Tính chân đường cao bằng phép chiếu vuông góc và nối với đỉnh; ba đường cao đồng quy tại trực tâm H.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -563,10 +475,164 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createAngleBisector } from 'fastgeo';",
+                "signature": "createAltitude(id: Identifier, triangle: TriangleEntity, options?: { vertex?: \"A\"|\"B\"|\"C\"; segment?: boolean; meta? }): LineEntity",
                 "parameters": []
               },
-              "exampleCode": "import { createAngleBisector } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst bis = createAngleBisector('bisB', [4, 0], [0, 0], [0, 3]);\nreturn { slope: bis.slope, angleRad: bis.angleRad, svg: renderSvg([bis]) };"
+              "exampleCode": "import { createAltitude, createTriangle, createTriangleCenter, getValue, isConcurrent } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst hA = createAltitude('hA', tri, { vertex: 'A' });\nconst hB = createAltitude('hB', tri, { vertex: 'B' });\nconst hC = createAltitude('hC', tri, { vertex: 'C' });\nconst H = createTriangleCenter('H', tri, 'orthocenter');\nreturn {\n  ha: getValue(hA, 'length').value,\n  concurrent: isConcurrent(hA, hB, hC),\n  svg: renderSvg([tri, hA, hB, hC, H]),\n};"
+            },
+            {
+              "id": "fastgeo-createanglebisector",
+              "groupId": "fastgeo-data-special",
+              "name": "createAngleBisector",
+              "title": "Phân giác góc 3 điểm hoặc 2 đường thẳng cắt nhau",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường phân giác trong/ngoài qua 3 điểm (hoặc góc ở đỉnh) và dựng phân giác góc tạo bởi 2 đường thẳng cắt nhau (2D hoặc 3D đồng phẳng).",
+              "definition": "Với 2 đường thẳng cắt nhau, hỗ trợ chọn nhánh which (\"first\" | \"second\" | 1 | 2 | \"acute\" | \"obtuse\") và external.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createAngleBisector(id, p1OrL1, vOrL2, p2OrOpts?, options?): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createAngleBisector, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst l1 = createLine('l1', [0, 0], [4, 1]);\nconst l2 = createLine('l2', [0, 0], [1, 4]);\nconst bisAcute = createAngleBisector('bAcute', l1, l2, { which: 'acute' });\nconst bisObtuse = createAngleBisector('bObtuse', l1, l2, { which: 'obtuse' });\nreturn {\n  acuteSlope: bisAcute.slope,\n  obtuseSlope: bisObtuse.slope,\n  svg: renderSvg([l1, l2, bisAcute, bisObtuse]),\n};"
+            },
+            {
+              "id": "fastgeo-createanglebisectorfoot",
+              "groupId": "fastgeo-data-special",
+              "name": "createAngleBisectorFoot",
+              "title": "Chân đường phân giác trong và ngoài",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Xác định chân đường phân giác trong hoặc ngoài kẻ từ một đỉnh xuống đường thẳng cạnh đối diện.",
+              "definition": "Hỗ trợ truyền TriangleEntity với { vertex, external } hoặc 3 điểm (A, B, C) với B là đỉnh góc và chân đường phân giác nằm trên đường thẳng AC.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createAngleBisectorFoot(id: Identifier, triangle: TriangleEntity, options?: { vertex?: \"A\"|\"B\"|\"C\"; external?: boolean; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createAngleBisectorFoot, createLine, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [4, 0], [0, 3]);\nconst [A] = tri.vertices;\nconst Da = createAngleBisectorFoot('Da', tri, { vertex: 'A' });\nconst DaExt = createAngleBisectorFoot('Da_ext', tri, { vertex: 'A', external: true });\nconst segIn = createLine('ADa', A, Da, { segment: true });\nreturn {\n  internal: [Da.x, Da.y],\n  external: [DaExt.x, DaExt.y],\n  svg: renderSvg([tri, segIn, Da, DaExt]),\n};"
+            },
+            {
+              "id": "fastgeo-createarcmidpoint",
+              "groupId": "fastgeo-data-special",
+              "name": "createArcMidpoint",
+              "title": "Điểm chính giữa cung trên (O) hoặc trên đường tròn bất kỳ",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm điểm chính giữa cung BC không chứa (hoặc chứa) đỉnh A trên (ABC), hoặc trung điểm cung nhỏ/lớn/gần điểm tham chiếu P1P2 trên đường tròn.",
+              "definition": "Với tam giác, điểm chính giữa cung BC không chứa A là giao phân giác trong góc A với (O); với đường tròn hỗ trợ major, refPoint và which: 1 | 2.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createArcMidpoint(id: Identifier, triOrCircle, p1OrOpts?, p2?, circleOpts?): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createArcMidpoint, createCircle, createSpecialCircle, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst circum = createSpecialCircle('O', tri, 'circumcircle');\nconst Ma = createArcMidpoint('Ma', tri, { vertex: 'A' });\nconst c = createCircle('C0', [0, 0], 5);\nconst Mnear = createArcMidpoint('Mnear', c, [5, 0], [0, 5], { refPoint: [4, 4] });\nreturn {\n  internalArcMidpoint: [Ma.x, Ma.y],\n  circleArcMidpoint: [Mnear.x, Mnear.y],\n  svg: renderSvg([tri, circum, Ma]),\n};"
+            },
+            {
+              "id": "fastgeo-createchordoflength",
+              "groupId": "fastgeo-data-special",
+              "name": "createChordOfLength",
+              "title": "Dựng dây cung có độ dài L cho trước trên đường tròn",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đoạn dây cung (hoặc đường thẳng chứa dây) có độ dài 0 < L ≤ 2R của đường tròn, đi qua điểm M cho trước hoặc song song với hướng cho trước.",
+              "definition": "Đáp ứng đúng khoảng cách d = √(R² - (L/2)²) từ tâm O đến đường dây; hỗ trợ chọn nghiệm solution: 1 | 2 và mode segment (mặc định true).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createChordOfLength(id: Identifier, circle: CircleEntity, length: number, options?: CreateChordOfLengthOptions): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createChordOfLength, createCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('O', [0, 0], 5);\nconst chordFromPt = createChordOfLength('AB', c, 8, { point: [3, 0], solution: 1 });\nconst chordDir = createChordOfLength('CD', c, 6, { direction: [1, 0], solution: 2 });\nreturn {\n  abLength: computeDistance(chordFromPt.p1, chordFromPt.p2).value,\n  cdLength: computeDistance(chordDir.p1, chordDir.p2).value,\n  svg: renderSvg([c, chordFromPt, chordDir]),\n};"
+            },
+            {
+              "id": "fastgeo-createcirclediameter",
+              "groupId": "fastgeo-data-special",
+              "name": "createCircleDiameter",
+              "title": "Đường tròn đường kính AB",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường tròn nhận đoạn thẳng AB hoặc LineEntity làm đường kính (tâm là trung điểm AB, bán kính AB/2).",
+              "definition": "Hỗ trợ cả hai dạng gọi: createCircleDiameter(id, line) và createCircleDiameter(id, p1, p2).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createCircleDiameter(id: Identifier, lineOrP1: LineEntity | PointInput, p2OrOpts?: PointInput | { meta? }, options?: { meta? }): CircleEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircleDiameter, createLine, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst A = createPoint('A', -3, 0);\nconst B = createPoint('B', 3, 2);\nconst seg = createLine('AB', A, B, { segment: true });\nconst c = createCircleDiameter('cAB', A, B);\nreturn {\n  center: [c.center.x, c.center.y],\n  radius: c.radius,\n  svg: renderSvg([c, seg, A, B, c.center]),\n};"
+            },
+            {
+              "id": "fastgeo-createcirclefrompoints",
+              "groupId": "fastgeo-data-special",
+              "name": "createCircleFromPoints",
+              "title": "Đường tròn đi qua 3 điểm không thẳng hàng",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng trực tiếp đường tròn ngoại tiếp 3 điểm (A, B, C) mà không cần tạo TriangleEntity trung gian.",
+              "definition": "Tính tâm ngoại tiếp theo công thức tọa độ tương đối để giữ ổn định số; báo lỗi COMPUTATION_FAILED nếu 3 điểm thẳng hàng.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createCircleFromPoints(id: Identifier, p1: PointInput, p2: PointInput, p3: PointInput, options?: { meta? }): CircleEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircleFromPoints, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst A = createPoint('A', 0, 0);\nconst B = createPoint('B', 4, 0);\nconst C = createPoint('C', 0, 3);\nconst c = createCircleFromPoints('cABC', A, B, C);\nreturn {\n  center: [c.center.x, c.center.y],\n  radius: c.radius,\n  svg: renderSvg([c, A, B, C, c.center]),\n};"
+            },
+            {
+              "id": "fastgeo-createconjugatepoint",
+              "groupId": "fastgeo-data-special",
+              "name": "createConjugatePoint",
+              "title": "Điểm liên hợp (đẳng giác, đẳng cự, điều hòa, cực, cyclocevian / Terquem)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính điểm liên hợp đẳng giác, đẳng cự, liên hợp điều hòa, cực của đường thẳng và điểm liên hợp cyclocevian / Terquem.",
+              "definition": "Hỗ trợ isogonal, isotomic, cyclocevian / terquem / terquem-point đối với tam giác; harmonic đối với bộ 3 điểm; pole đối với đường tròn và đường thẳng.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createConjugatePoint(id: Identifier, target: ConjugateTarget, conjugateType: ConjugateKind, options?: { meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createConjugatePoint, createTriangle, createTriangleCenter } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst G = createTriangleCenter('G', tri, 'centroid');\nconst K = createConjugatePoint('K', { triangle: tri, point: G }, 'isogonal');\nconst Tq = createConjugatePoint('Tq', { triangle: tri, point: [2.5, 1.5] }, 'terquem-point');\nreturn {\n  isogonalOfG: [K.x, K.y],\n  terquemPoint: [Tq.x, Tq.y],\n  svg: renderSvg([tri, G, K, Tq]),\n};"
             },
             {
               "id": "fastgeo-createdividesegment",
@@ -591,6 +657,28 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { createDivideSegment, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst P = createPoint('P', 0, 0);\nconst Q = createPoint('Q', 9, 3);\nconst D = createDivideSegment('D', P, Q, 1 / 3);\nreturn { point: [D.x, D.y], svg: renderSvg([P, Q, D]) };"
             },
             {
+              "id": "fastgeo-createmedian",
+              "groupId": "fastgeo-data-special",
+              "name": "createMedian",
+              "title": "Đường trung tuyến của tam giác",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đoạn/đường trung tuyến nối một đỉnh của tam giác với trung điểm cạnh đối diện.",
+              "definition": "Mặc định chọn đỉnh A và segment = true; có thể truyền { vertex: \"A\"|\"B\"|\"C\", segment?: boolean }.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createMedian(id: Identifier, triangle: TriangleEntity, options?: { vertex?: \"A\"|\"B\"|\"C\"; segment?: boolean; meta? }): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createMedian, createTriangle, createTriangleCenter, getValue, isConcurrent } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst mA = createMedian('mA', tri, { vertex: 'A' });\nconst mB = createMedian('mB', tri, { vertex: 'B' });\nconst mC = createMedian('mC', tri, { vertex: 'C' });\nconst G = createTriangleCenter('G', tri, 'centroid');\nreturn {\n  lengthA: getValue(mA, 'length').value,\n  concurrent: isConcurrent(mA, mB, mC),\n  svg: renderSvg([tri, mA, mB, mC, G]),\n};"
+            },
+            {
               "id": "fastgeo-createmidpoint",
               "groupId": "fastgeo-data-special",
               "name": "createMidpoint",
@@ -613,10 +701,142 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { createMidpoint, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst A = createPoint('A', -2, 0);\nconst B = createPoint('B', 6, 4);\nconst M = createMidpoint('M', A, B);\nreturn { midpoint: [M.x, M.y], svg: renderSvg([A, B, M]) };"
             },
             {
+              "id": "fastgeo-createmidsegment",
+              "groupId": "fastgeo-data-special",
+              "name": "createMidsegment",
+              "title": "Đường trung bình tam giác và hình thang",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đoạn nối trung điểm hai cạnh bên của tam giác (đối diện vertex) hoặc của hình thang ABCD (đáy AB, CD).",
+              "definition": "Với tam giác: createMidsegment(id, tri, { vertex }). Với hình thang/tứ giác ABCD: createMidsegment(id, A, B, C, D) nối trung điểm AD và BC.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createMidsegment(id: Identifier, triangleOrA: TriangleEntity | PointInput, ...): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createMidsegment, createTriangle, getValue, isParallel } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst mn = createMidsegment('MN', tri, { vertex: 'C' });\nconst trapMid = createMidsegment('EF', [-4, 2], [-2, 2], [-1, 0], [-5, 0]);\nreturn {\n  parallelToAB: isParallel(mn, createLine('AB', [0, 0], [6, 0])),\n  triangleMidLength: getValue(mn, 'length').value,\n  trapezoidMidLength: getValue(trapMid, 'length').value,\n  svg: renderSvg([tri, mn, trapMid]),\n};"
+            },
+            {
+              "id": "fastgeo-createmiquelpoint",
+              "groupId": "fastgeo-data-special",
+              "name": "createMiquelPoint",
+              "title": "Điểm Miquel của tứ giác hoặc tứ giác toàn phần",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm điểm đồng quy chung của 4 đường tròn ngoại tiếp 4 tam giác tạo bởi tứ giác ABCD hoặc 4 đường thẳng l1, l2, l3, l4.",
+              "definition": "Tính qua phép đối xứng đỉnh qua đường nối tâm hai đường tròn ngoại tiếp; hỗ trợ truyền 4 điểm, 4 đường thẳng hoặc object options.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createMiquelPoint(id: Identifier, aOrL1, bOrL2, cOrL3, dOrL4, options?): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createMiquelPoint, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst A = createPoint('A', 0, 0);\nconst B = createPoint('B', 5, 0);\nconst C = createPoint('C', 4, 3);\nconst D = createPoint('D', 1, 2);\nconst M = createMiquelPoint('M', A, B, C, D);\nreturn {\n  miquel: [M.x, M.y],\n  svg: renderSvg([A, B, C, D, M]),\n};"
+            },
+            {
+              "id": "fastgeo-createorthopole",
+              "groupId": "fastgeo-data-special",
+              "name": "createOrthopole",
+              "title": "Điểm trực cực (Orthopole) của đường thẳng đối với tam giác",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm điểm đồng quy của 3 đường thẳng hạ từ hình chiếu các đỉnh lên đường thẳng d vuông góc với các cạnh tương ứng.",
+              "definition": "Chiếu A, B xuống d được A', B'; lấy giao điểm đường thẳng qua A' vuông góc BC và qua B' vuông góc CA.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createOrthopole(id: Identifier, triangle: TriangleEntity, line: LineEntity, options?: { meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createOrthopole, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst d = createLine('d', [-1, 2], [7, 3]);\nconst Op = createOrthopole('Op', tri, d);\nreturn {\n  orthopole: [Op.x, Op.y],\n  svg: renderSvg([tri, d, Op]),\n};"
+            },
+            {
+              "id": "fastgeo-createparallelline",
+              "groupId": "fastgeo-data-special",
+              "name": "createParallelLine",
+              "title": "Đường thẳng song song qua một điểm",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường thẳng đi qua điểm P và song song với đường thẳng cho trước.",
+              "definition": "Lấy vectơ chỉ phương (-b, a) của đường thẳng ax + by + c = 0 để dựng đường thẳng song song đi qua P.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createParallelLine(id: Identifier, line: LineEntity, throughPoint: PointInput, options?: { meta? }): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createParallelLine, createPoint, isParallel } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst d = createLine('d', [-2, -1], [4, 2]);\nconst P = createPoint('P', 0, 3);\nconst par = createParallelLine('par', d, P);\nreturn {\n  parallel: isParallel(d, par),\n  equation: [par.a, par.b, par.c],\n  svg: renderSvg([d, P, par]),\n};"
+            },
+            {
+              "id": "fastgeo-createperpendicularbisector",
+              "groupId": "fastgeo-data-special",
+              "name": "createPerpendicularBisector",
+              "title": "Đường trung trực của đoạn thẳng",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường thẳng vuông góc với đoạn AB tại trung điểm của nó (hỗ trợ LineEntity hoặc 2 điểm).",
+              "definition": "Hỗ trợ cả hai dạng gọi: createPerpendicularBisector(id, line) và createPerpendicularBisector(id, p1, p2).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createPerpendicularBisector(id: Identifier, p1OrLine: PointInput | LineEntity, p2OrOpts?: PointInput | { meta? }, options?: { meta? }): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createPerpendicularBisector, isPerpendicular } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst AB = createLine('AB', [-3, 0], [3, 2], { segment: true });\nconst bis = createPerpendicularBisector('d', AB);\nreturn {\n  perpendicular: isPerpendicular(AB, bis),\n  midpoint: [bis.p1.x, bis.p1.y],\n  svg: renderSvg([AB, bis]),\n};"
+            },
+            {
               "id": "fastgeo-createperpendicularline",
               "groupId": "fastgeo-data-special",
               "name": "createPerpendicularLine",
-              "title": "createPerpendicularLine (fastgeo)",
+              "title": "Đường vuông góc qua điểm (2D) & Đường vuông góc chung của hai đường chéo nhau (3D)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường thẳng đi qua P vuông góc với đường thẳng d, hoặc dựng đoạn/đường vuông góc chung H1H2 cho hai đường thẳng chéo nhau trong không gian Oxyz.",
+              "definition": "Khi truyền hai LineEntity (l1, l2), tự động tìm hai chân vuông góc chung H1 ∈ l1, H2 ∈ l2 (với p1 = H1, p2 = H2, mặc định segment = true).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createPerpendicularLine(id: Identifier, line1: LineEntity, throughPointOrLine2: PointInput | LineEntity, options?): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createLine, createLine3D, createPerpendicularLine, isPerpendicular } from 'fastgeo';\n\nconst d = createLine('d', [0, 0], [4, 2]);\nconst perp2d = createPerpendicularLine('p2d', d, [1, 4]);\nconst l1 = createLine3D('l1', [0, 0, 0], [1, 0, 0]);\nconst l2 = createLine3D('l2', [0, 0, 5], [0, 1, 0]);\nconst commonPerp = createPerpendicularLine('H1H2', l1, l2);\nreturn {\n  perp2d: [perp2d.a, perp2d.b, perp2d.c],\n  footH1: [commonPerp.p1.x, commonPerp.p1.y, commonPerp.p1.z],\n  footH2: [commonPerp.p2.x, commonPerp.p2.y, commonPerp.p2.z],\n  commonPerpLength: computeDistance(commonPerp.p1, commonPerp.p2).value,\n  skewDistance: computeDistance(l1, l2).value,\n  orthogonalToBoth: isPerpendicular(commonPerp, l1) && isPerpendicular(commonPerp, l2),\n};"
+            },
+            {
+              "id": "fastgeo-createpointcoordinates",
+              "groupId": "fastgeo-data-special",
+              "name": "createPointCoordinates",
+              "title": "createPointCoordinates (fastgeo)",
               "kind": "function",
               "subpath": "fastgeo",
               "summary": "Biểu tượng function thuộc nhóm data-special, export từ \"fastgeo\".",
@@ -629,10 +849,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { createPerpendicularLine } from 'fastgeo';",
+                "signature": "import { createPointCoordinates } from 'fastgeo';",
                 "parameters": []
               },
-              "exampleCode": "import { createLine, createPerpendicularLine, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst base = createLine('L0', [0, 0], [4, 2]);\nconst P = createPoint('P', 1, 4);\nconst perp = createPerpendicularLine('Lperp', base, P);\nreturn { baseSlope: base.slope, perpSlope: perp.slope, svg: renderSvg([base, P, perp]) };"
+              "exampleCode": "import { createPointCoordinates, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [6, 0], [2, 4]);\nconst P = createPointCoordinates('P', tri, [1, 2, 1], 'barycentric');\nreturn { coords: [P.x, P.y], svg: renderSvg([tri, P]) };"
             },
             {
               "id": "fastgeo-createrealizedtriangle",
@@ -655,6 +875,358 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { createRealizedTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createRealizedTriangle('T345', 3, 4, 5);\nreturn { sides: tri.sides, area: tri.area, svg: renderSvg([tri]) };"
+            },
+            {
+              "id": "fastgeo-createsecant",
+              "groupId": "fastgeo-data-special",
+              "name": "createSecant",
+              "title": "Dựng cát tuyến qua điểm cắt đường tròn hoặc Cô-nic",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng đường thẳng hoặc đoạn dây cung cát tuyến đi qua điểm P và cắt CircleEntity hoặc ConicEntity tại 2 giao điểm.",
+              "definition": "Hỗ trợ định hướng theo angle/direction/line, quét tham số đối xứng param t ∈ [0, 1], hoặc ép độ dài dây cung chordLength qua P trên đường tròn.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createSecant(id: Identifier, point: PointInput, target: CircleEntity | ConicEntity, options?: CreateSecantOptions): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createCircle, createConic, createSecant } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('O', [0, 0], 5);\nconst secLen = createSecant('secL', [10, 0], c, { chordLength: 6, solution: 1, segment: true });\nconst ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });\nconst secEll = createSecant('secE', [0, 0], ell, { angle: Math.PI / 6, segment: true });\nreturn {\n  circleChordLength: computeDistance(secLen.p1, secLen.p2).value,\n  ellipseChordLength: computeDistance(secEll.p1, secEll.p2).value,\n  svg: renderSvg([c, secLen]),\n};"
+            },
+            {
+              "id": "fastgeo-createsimilaritycenter",
+              "groupId": "fastgeo-data-special",
+              "name": "createSimilarityCenter",
+              "title": "Tâm vị tự ngoài và trong của hai đường tròn / mặt cầu",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm tâm vị tự ngoài S+ (mặc định) hoặc tâm vị tự trong S- của hai đường tròn 2D hoặc hai mặt cầu Oxyz.",
+              "definition": "S+ = (r1*O2 - r2*O1)/(r1 - r2) và S- = (r1*O2 + r2*O1)/(r1 + r2); báo lỗi nếu hai hình cùng bán kính khi lấy tâm vị tự ngoài.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createSimilarityCenter(id: Identifier, c1: CircleEntity | SphereEntity, c2: CircleEntity | SphereEntity, options?: { kind?: \"external\"|\"internal\"; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircle, createSimilarityCenter } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c1 = createCircle('c1', [0, 0], 3);\nconst c2 = createCircle('c2', [6, 0], 1);\nconst Splus = createSimilarityCenter('S_ext', c1, c2, { kind: 'external' });\nconst Sminus = createSimilarityCenter('S_int', c1, c2, { kind: 'internal' });\nreturn {\n  external: [Splus.x, Splus.y],\n  internal: [Sminus.x, Sminus.y],\n  svg: renderSvg([c1, c2, Splus, Sminus]),\n};"
+            },
+            {
+              "id": "fastgeo-createspecialcircle",
+              "groupId": "fastgeo-data-special",
+              "name": "createSpecialCircle",
+              "title": "Đường tròn đặc biệt tam giác, Olympic & đường tròn tiếp xúc Apollonius",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng ngoại tiếp, nội tiếp, bàng tiếp, 9 điểm, Apollonius, trực giao, đồng trục (coaxial), Mixtilinear, Spieker, Fuhrmann, Brocard, Lemoine 1/2, Taylor, Tucker, Adams, Hagge, Pedal, Terquem-circle và 5 bài toán tiếp xúc.",
+              "definition": "Hỗ trợ 25 loại SpecialCircleKind với tham số { vertex, ratio, t, lambda, solution, contact }.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createSpecialCircle(id: Identifier, target: SpecialCircleTarget, circleType: SpecialCircleKind, options?: SpecialCircleOptions): CircleEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircle, createSpecialCircle, createTriangle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [8, 0], [2.5, 5.5]);\nconst terqCircle = createSpecialCircle('Terq', { triangle: tri, point: [3.2, 1.9] }, 'terquem-circle');\nconst c1 = createCircle('c1', [-2, 0], 4);\nconst c2 = createCircle('c2', [4, 0], 4);\nconst coax = createSpecialCircle('Coax', { c1, c2 }, 'coaxial', { t: 0.4 });\nreturn {\n  terquemRadius: terqCircle.radius,\n  coaxialCenter: [coax.center.x, coax.center.y],\n  coaxialRadius: coax.radius,\n  svg: renderSvg([tri, terqCircle, c1, c2, coax]),\n};"
+            },
+            {
+              "id": "fastgeo-createsymmedianfoot",
+              "groupId": "fastgeo-data-special",
+              "name": "createSymmedianFoot",
+              "title": "Chân đường đối trung của tam giác",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Xác định chân đường đối trung kẻ từ một đỉnh xuống cạnh đối diện theo tọa độ tỷ cự (b² : c²).",
+              "definition": "Đường đối trung là ảnh đối xứng đẳng giác của đường trung tuyến; chân đường đối trung từ A lên BC có tọa độ tỷ cự (0 : b² : c²).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createSymmedianFoot(id: Identifier, triangle: TriangleEntity, options?: { vertex?: \"A\"|\"B\"|\"C\"; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createSymmedianFoot, createTriangle, createTriangleCenter } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [5, 0], [1.5, 4]);\nconst [A] = tri.vertices;\nconst Ka = createSymmedianFoot('Ka', tri, { vertex: 'A' });\nconst K = createTriangleCenter('K', tri, 'symmedian');\nconst sym = createLine('AKa', A, Ka, { segment: true });\nreturn {\n  symmedianFoot: [Ka.x, Ka.y],\n  lemoinePoint: [K.x, K.y],\n  svg: renderSvg([tri, sym, K, Ka]),\n};"
+            },
+            {
+              "id": "fastgeo-createtheoremline",
+              "groupId": "fastgeo-data-special",
+              "name": "createTheoremLine",
+              "title": "Đường thẳng định lý & Đường thẳng đặc biệt (HSG / Olympic & 3D)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng Euler, Simson, Steiner, Newton–Gauss, Pascal, Pappus, trục Desargues/Lemoine/trực tâm, Droz–Farny, Monge, đối cực tam tuyến, đường đẳng giác, splitter, cleaver, trục phân giác ngoài, chord-of-contact, butterfly-chord và đường vuông góc chung 3D.",
+              "definition": "Hỗ trợ toàn bộ 21 loại TheoremLineKind cho tam giác, tứ giác, cô-nic và cặp đường chéo nhau Oxyz.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createTheoremLine(id: Identifier, target: TheoremLineTarget, lineType: TheoremLineKind, options?: TheoremLineOptions): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createMedian, createSpecialCircle, createTheoremLine, createTriangle, createTriangleCenter, formatGeo } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [8, 0], [2.5, 5.5]);\nconst K = createTriangleCenter('K', tri, 'symmedian');\nconst euler = createTheoremLine('Euler', tri, 'euler');\nconst triPolar = createTheoremLine('TP', { triangle: tri, point: K }, 'trilinear-polar');\nconst medA = createMedian('mA', tri, { vertex: 'A' });\nconst symLine = createTheoremLine('Iso', { line: medA, triangle: tri, vertex: 'A' }, 'isogonal-line');\nconst spA = createTheoremLine('SpA', tri, 'splitter', { vertex: 'A' });\nconst clA = createTheoremLine('ClA', tri, 'cleaver', { vertex: 'A' });\nconst extAx = createTheoremLine('ExtAx', tri, 'external-bisector-axis');\nreturn {\n  euler: formatGeo(euler),\n  trilinearPolarOfK: formatGeo(triPolar),\n  symmedianLine: formatGeo(symLine),\n  splitter: formatGeo(spA),\n  cleaver: formatGeo(clA),\n  externalBisectorAxis: formatGeo(extAx),\n  svg: renderSvg([tri, createSpecialCircle('O', tri, 'circumcircle'), euler, spA, clA]),\n};"
+            },
+            {
+              "id": "fastgeo-createtrianglecenter",
+              "groupId": "fastgeo-data-special",
+              "name": "createTriangleCenter",
+              "title": "Các tâm đặc biệt của tam giác (cơ bản & HSG/Olympic)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Dựng trọng tâm, tâm ngoại tiếp, nội tiếp, trực tâm, tâm 9 điểm, Lemoine, Gergonne, Nagel, Feuerbach, Fermat, Spieker, Bevan, Brocard, Schiffler, Kosnita, Steiner, Tarry, Taylor, Isodynamic 1/2, Terquem, Musselman và Johnson.",
+              "definition": "Hỗ trợ đầy đủ bộ TriangleCenterKind chuẩn hình học phẳng và Olympic Toán (bao gồm X(15)/X(16), X(495), X(1157), Terquem, Taylor).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createTriangleCenter(id: Identifier, triangle: TriangleEntity, centerType: TriangleCenterKind, options?: { vertex?: TriangleVertexKind; point?: PointInput; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createTriangle, createTriangleCenter } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [8, 0], [2.5, 5.5]);\nconst S1 = createTriangleCenter('S1', tri, 'isodynamic-1');\nconst S2 = createTriangleCenter('S2', tri, 'isodynamic-2');\nconst Tay = createTriangleCenter('Tay', tri, 'taylor');\nconst Ter = createTriangleCenter('Ter', tri, 'terquem');\nconst Mus = createTriangleCenter('Mus', tri, 'musselman');\nconst Jon = createTriangleCenter('Jon', tri, 'johnson');\nreturn {\n  isodynamic1: [S1.x, S1.y],\n  isodynamic2: [S2.x, S2.y],\n  taylor: [Tay.x, Tay.y],\n  terquemOfG: [Ter.x, Ter.y],\n  musselman: [Mus.x, Mus.y],\n  johnsonMidpoint: [Jon.x, Jon.y],\n  svg: renderSvg([tri, S1, Tay, Mus, Jon]),\n};"
+            },
+            {
+              "id": "fastgeo-createtriangletouchpoint",
+              "groupId": "fastgeo-data-special",
+              "name": "createTriangleTouchpoint",
+              "title": "Tiếp điểm đường tròn nội tiếp và bàng tiếp",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm tiếp điểm của đường tròn nội tiếp hoặc đường tròn bàng tiếp với một cạnh (hoặc đường thẳng kéo dài cạnh) của tam giác.",
+              "definition": "Với circleType = \"incircle\" chọn cạnh qua { side: \"BC\"|\"CA\"|\"AB\" }; với \"excircle\" chọn thêm góc { vertex: \"A\"|\"B\"|\"C\" } và cạnh tiếp xúc.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "createTriangleTouchpoint(id: Identifier, triangle: TriangleEntity, circleType: \"incircle\"|\"excircle\", options?: { vertex?: \"A\"|\"B\"|\"C\"; side?: \"BC\"|\"CA\"|\"AB\"; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createSpecialCircle, createTriangle, createTriangleTouchpoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst tri = createTriangle('ABC', [0, 0], [4, 0], [0, 3]);\nconst inc = createSpecialCircle('inc', tri, 'incircle');\nconst exA = createSpecialCircle('exA', tri, 'excircle', { vertex: 'A' });\nconst Ta = createTriangleTouchpoint('Ta', tri, 'incircle', { side: 'BC' });\nconst Xa = createTriangleTouchpoint('Xa', tri, 'excircle', { vertex: 'A', side: 'BC' });\nconst Xab = createTriangleTouchpoint('Xab', tri, 'excircle', { vertex: 'A', side: 'AB' });\nreturn {\n  incircleBC: [Ta.x, Ta.y],\n  excircleBC: [Xa.x, Xa.y],\n  excircleAB: [Xab.x, Xab.y],\n  svg: renderSvg([tri, inc, exA, Ta, Xa, Xab]),\n};"
+            },
+            {
+              "id": "fastgeo-frombarycentric",
+              "groupId": "fastgeo-data-special",
+              "name": "fromBarycentric",
+              "title": "Dựng điểm từ tọa độ tỷ cự (u : v : w)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Hàm ngược của toBarycentric: tạo điểm từ tọa độ tỷ cự đối với tam giác (chuẩn hóa theo u+v+w).",
+              "definition": "P = (uA + vB + wC) / (u + v + w). Báo lỗi nếu u+v+w = 0 (điểm vô cực).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "fromBarycentric(id: Identifier, triangle: TriangleEntity, u: number, v: number, w: number, options?: { meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createPoint, createTriangle, fromBarycentric, toBarycentric } from 'fastgeo';\n\nconst tri = createTriangle('T', createPoint('A', 0, 0), createPoint('B', 6, 0), createPoint('C', 0, 3));\nconst G = fromBarycentric('G', tri, 1, 1, 1);\nreturn { centroid: [G.x, G.y], back: toBarycentric(tri, G) };"
+            },
+            {
+              "id": "fastgeo-intersectcircles",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectCircles",
+              "title": "Giao điểm của hai đường tròn",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Trả về mảng 0, 1 hoặc 2 giao điểm giữa hai đường tròn, hỗ trợ otherThan, which, filter và id.",
+              "definition": "Tính giao điểm dựa trên trục đẳng phương của hai đường tròn; hỗ trợ lọc trực tiếp giao điểm thứ hai bằng otherThan hoặc which.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectCircles(c1: CircleEntity, c2: CircleEntity, options?: IntersectQueryOptions): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircle, intersectCircles } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c1 = createCircle('c1', [0, 0], 5);\nconst c2 = createCircle('c2', [6, 0], 5);\nconst [topHit] = intersectCircles(c1, c2, { id: 'K1', which: 'top' });\nconst [bottomHit] = intersectCircles(c1, c2, { id: 'K2', otherThan: topHit });\nreturn { top: [topHit.x, topHit.y], bottom: [bottomHit.x, bottomHit.y], svg: renderSvg([c1, c2, topHit, bottomHit]) };"
+            },
+            {
+              "id": "fastgeo-intersectlinecircle",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectLineCircle",
+              "title": "Giao điểm của đường thẳng / đoạn / tia và đường tròn",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Trả về 0, 1 hoặc 2 giao điểm; hỗ trợ domain (\"segment\"|\"ray\"), otherThan, which (\"first\"|\"second\"|\"near\"|\"far\"|\"left\"|\"right\"|\"top\"|\"bottom\") và filter.",
+              "definition": "Tính hình chiếu tâm đường tròn lên đường thẳng rồi áp dụng lọc theo miền đoạn/tia và bộ chọn điểm.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectLineCircle(line: LineEntity, circle: CircleEntity, options?: IntersectLineQueryOptions): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { createCircle, createLine, createPoint, intersectLineCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [0, 0], 5);\nconst A = createPoint('A', -5, 0);\nconst d = createLine('d', A, [3, 4]);\nconst pts = intersectLineCircle(d, c, { idPrefix: 'P' });\nconst [B] = intersectLineCircle(d, c, { id: 'B', otherThan: A });\nreturn { count: pts.length, otherPoint: B ? [B.x, B.y] : null, svg: renderSvg([c, d, A, ...(B ? [B] : [])]) };"
+            },
+            {
+              "id": "fastgeo-intersectlines",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectLines",
+              "title": "Giao điểm của hai đường thẳng / đoạn thẳng / tia (2D & 3D)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm giao điểm duy nhất của hai đường thẳng, đoạn thẳng hoặc tia 2D/3D theo domain = \"line\" | \"segment\" | \"ray\".",
+              "definition": "Giải hệ phương trình 2D hoặc giao đồng phẳng 3D; báo lỗi COMPUTATION_FAILED nếu song song, chéo nhau hoặc ngoài miền đoạn/tia.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectLines(id: Identifier, l1: LineEntity, l2: LineEntity, options?: { domain?; domain1?; domain2?; tolerance?; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, intersectLines } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst l1 = createLine('d1', [0, 0], [4, 4], { segment: true });\nconst l2 = createLine('d2', [0, 4], [4, 0], { segment: true });\nconst M = intersectLines('M', l1, l2, { domain: 'segment' });\nreturn { intersection: [M.x, M.y], svg: renderSvg([l1, l2, M]) };"
+            },
+            {
+              "id": "fastgeo-intersectlinesphere",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectLineSphere",
+              "title": "Giao điểm của đường thẳng và mặt cầu Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm 0, 1 (tiếp xúc) hoặc 2 giao điểm 3D giữa đường thẳng (2D/3D) và mặt cầu trong không gian Oxyz.",
+              "definition": "Chiếu tâm mặt cầu lên đường thẳng d để tính khoảng cách và giải tham số giao điểm; luôn trả về mảng PointEntity 3D bất biến.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectLineSphere(line: LineEntity, sphere: SphereEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine3D, createSphere, intersectLineSphere } from 'fastgeo';\n\nconst S = createSphere({ id: 'S', p1: [0, 0, -5], p2: [0, 0, 5] });\nconst d = createLine3D('d', [3, 0, 0], [0, 1, 0]);\nconst hits = intersectLineSphere(d, S, { idPrefix: 'M' });\nreturn {\n  count: hits.length,\n  points: hits.map((p) => [p.x, p.y, p.z]),\n};"
+            },
+            {
+              "id": "fastgeo-intersectplanes",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectPlanes",
+              "title": "Giao tuyến của hai mặt phẳng trong Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Xác định đường thẳng giao tuyến (P) ∩ (Q) của hai mặt phẳng không song song trong không gian Oxyz.",
+              "definition": "Tính vectơ chỉ phương bằng tích có hướng hai vectơ pháp tuyến và một điểm chung trên giao tuyến; báo lỗi COMPUTATION_FAILED nếu hai mặt phẳng song song hoặc trùng nhau.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectPlanes(id: Identifier, p1: PlaneEntity, p2: PlaneEntity, options?: { tolerance?: number; meta? }): LineEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createPlane, formatGeo, intersectPlanes, isParallel } from 'fastgeo';\n\nconst P = createPlane({ id: 'P', normal: [1, 1, 1], d: -3 });\nconst Q = createPlane({ id: 'Q', normal: [1, -1, 1], d: -1 });\nconst line = intersectPlanes('inter', P, Q);\nreturn {\n  line: formatGeo(line),\n  direction: line.direction,\n  parallelToP: isParallel(line, P),\n  distP1ToQ: computeDistance(line.p1, Q).value,\n};"
+            },
+            {
+              "id": "fastgeo-intersectsphereplane",
+              "groupId": "fastgeo-data-special",
+              "name": "intersectSpherePlane",
+              "title": "Đường tròn giao tuyến của mặt cầu và mặt phẳng Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm đường tròn giao tuyến 3D (H, r) khi mặt phẳng (P) cắt mặt cầu (S) trong không gian Oxyz.",
+              "definition": "Trả về CircleEntity 3D có tâm H là hình chiếu của tâm cầu xuống (P), bán kính r = sqrt(R^2 - d^2) và vectơ pháp tuyến normal; báo lỗi COMPUTATION_FAILED nếu không cắt hoặc tiếp xúc.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectSpherePlane(id: Identifier, sphere: SphereEntity, plane: PlaneEntity, options?: { tolerance?: number; meta? }): CircleEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createPlane, createSphere, formatGeo, getValue, intersectSpherePlane } from 'fastgeo';\n\nconst S = createSphere('S', [1, 2, -1], 5);\nconst P = createPlane({ id: 'P', normal: [0, 0, 1], d: -2 });\nconst cir = intersectSpherePlane('C', S, P);\nreturn {\n  formatted: formatGeo(cir),\n  center: [cir.center.x, cir.center.y, cir.center.z],\n  radius: cir.radius,\n  area: getValue(cir, 'area').value,\n};"
+            },
+            {
+              "id": "fastgeo-projectpointonline",
+              "groupId": "fastgeo-data-special",
+              "name": "projectPointOnLine",
+              "title": "Hình chiếu vuông góc của điểm lên đường thẳng",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Trả về PointEntity là chân đường vuông góc hạ từ một điểm xuống đường thẳng (giữ nguyên z).",
+              "definition": "Chiếu trực giao điểm P lên đường thẳng d trong mặt phẳng XY; chuẩn hóa theo a²+b² nên dùng được với đường thẳng chưa chuẩn hóa.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "projectPointOnLine(id: Identifier, point: PointInput, line: LineEntity, options?: { meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createPoint, projectPointOnLine } from 'fastgeo';\n\nconst line = createLine('d', createPoint('A', 0, 0), createPoint('B', 4, 0));\nconst H = projectPointOnLine('H', [1.5, 3], line);\nreturn { x: H.x, y: H.y };"
+            },
+            {
+              "id": "fastgeo-projectpointonplane",
+              "groupId": "fastgeo-data-special",
+              "name": "projectPointOnPlane",
+              "title": "Hình chiếu vuông góc của điểm lên mặt phẳng Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm hình chiếu trực giao H của điểm M(x, y, z) lên mặt phẳng ax + by + cz + d = 0 trong Oxyz.",
+              "definition": "Chiếu trực giao điểm M theo vectơ pháp tuyến của PlaneEntity và trả về PointEntity 3D.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "projectPointOnPlane(id: Identifier, point: PointInput, plane: PlaneEntity, options?: { meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createPlane, createPoint, projectPointOnPlane } from 'fastgeo';\n\nconst plane = createPlane({ id: 'P', normal: [1, 1, 1], d: -3 });\nconst M = createPoint('M', 2, 2, 2);\nconst H = projectPointOnPlane('H', M, plane);\nreturn {\n  projection: [H.x, H.y, H.z],\n  distFromHToPlane: computeDistance(H, plane).value,\n};"
             }
           ]
         },
@@ -711,11 +1283,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-reflect",
               "groupId": "fastgeo-data-transform",
               "name": "reflect",
-              "title": "reflect (fastgeo)",
+              "title": "Phép đối xứng qua điểm, đường thẳng 2D/3D và mặt phẳng Oxyz",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm data-transform, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Biến đổi đối xứng thực thể qua tâm đối xứng, đường thẳng 2D/3D, trục { point, direction } hoặc mặt phẳng Oxyz.",
+              "definition": "Hỗ trợ cả đối xứng phẳng lẫn không gian Oxyz (qua PlaneEntity, LineEntity 3D hoặc { point, direction }).",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -724,10 +1296,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { reflect } from 'fastgeo';",
+                "signature": "reflect<T extends GeoEntity>(entity: T, axis: LineEntity | PlaneEntity | PointInput | ReflectAxis3D): T",
                 "parameters": []
               },
-              "exampleCode": "import { createLine, createPoint, reflect } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst axis = createLine('Axis', [0, 0], [1, 1]);\nconst P = createPoint('P', 3, 1);\nconst Pprime = reflect(P, axis);\nreturn { reflected: [Pprime.x, Pprime.y], svg: renderSvg([axis, P, Pprime]) };"
+              "exampleCode": "import { createLine, createPlane, createPoint, reflect } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst axis2d = createLine('d', [0, 0], [1, 1]);\nconst A = createPoint('A', 3, 1);\nconst A2 = reflect(A, axis2d);\n\nconst plane = createPlane({ id: 'P', normal: [1, 1, 1], d: -3 });\nconst M3 = createPoint('M3', 2, 2, 2);\nconst M3Ref = reflect(M3, plane);\nreturn {\n  reflected2D: [A2.x, A2.y],\n  reflectedPlane3D: [M3Ref.x, M3Ref.y, M3Ref.z],\n  svg: renderSvg([axis2d, A, A2]),\n};"
             },
             {
               "id": "fastgeo-rotate",
@@ -814,11 +1386,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-computeangle",
               "groupId": "fastgeo-compute-metrics",
               "name": "computeAngle",
-              "title": "computeAngle (fastgeo)",
+              "title": "Tính góc không dấu và góc định hướng (Radian / Độ) cho 2D & 3D",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-metrics, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Đo góc giữa 3 điểm, 2 vectơ, 2 đường thẳng, 2 mặt phẳng hoặc đường–mặt; hỗ trợ đổi đơn vị { unit: \"deg\" | \"rad\" } và góc định hướng { directed: true, normal? }.",
+              "definition": "Với 3 điểm (A, B, C), góc định hướng đo từ tia BA sang tia BC trong (-π, π] (hoặc (-180°, 180°]); với 2 đường thẳng 2D trả về trong (-π/2, π/2].",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -827,20 +1399,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { computeAngle } from 'fastgeo';",
+                "signature": "computeAngle(a, b, cOrOptions?, maybeOptions?): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { computeAngle } from 'fastgeo';\n\nconst angle = computeAngle([3, 0], [0, 0], [0, 4]);\nreturn { radians: angle.value, display: angle.display };"
+              "exampleCode": "import { computeAngle, createVector } from 'fastgeo';\n\nconst u = createVector('u', 1, 0);\nconst v = createVector('v', -1, 1);\nreturn {\n  rightDeg: computeAngle([1, 0], [0, 0], [0, 1], { unit: 'deg' }).value,\n  directedCW: computeAngle([0, 1], [0, 0], [1, 0], { directed: true, unit: 'deg' }).value,\n  vecAngleDeg: computeAngle(u, v, { directed: true, unit: 'deg' }).value,\n};"
             },
             {
               "id": "fastgeo-computearea",
               "groupId": "fastgeo-compute-metrics",
               "name": "computeArea",
-              "title": "computeArea (fastgeo)",
+              "title": "Tính diện tích phẳng và diện tích có hướng của Tam giác, Đường tròn, Hình quạt, Elip",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-metrics, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Đo diện tích không âm mặc định hoặc diện tích đại số có hướng { signed: true, normal? } theo thứ tự đỉnh tam giác 2D/3D.",
+              "definition": "Hỗ trợ TriangleEntity (2D/3D kèm vectơ pháp tuyến tham chiếu), CircleEntity, SectorEntity và Ellipse ConicEntity.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -849,10 +1421,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { computeArea } from 'fastgeo';",
+                "signature": "computeArea(entity: TriangleEntity | CircleEntity | SectorEntity | ConicEntity, options?: AreaOptions): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { computeArea, createCircle } from 'fastgeo';\n\nconst c = createCircle('C', [0, 0], 5);\nconst area = computeArea(c);\nreturn { area: area.value, display: area.display };"
+              "exampleCode": "import { computeArea, createTriangle } from 'fastgeo';\n\nconst triCCW = createTriangle('T1', [0, 0], [4, 0], [0, 3]);\nconst triCW = createTriangle('T2', [0, 0], [0, 3], [4, 0]);\nconst triYZ = createTriangle('Tyz', [0, 0, 0], [0, 4, 0], [0, 0, 3]);\nreturn {\n  unsigned: computeArea(triCW).value,\n  signedCCW: computeArea(triCCW, { signed: true }).value,\n  signedCW: computeArea(triCW, { signed: true }).value,\n  signed3D: computeArea(triYZ, { signed: true, normal: [1, 0, 0] }).value,\n};"
             },
             {
               "id": "fastgeo-computedistance",
@@ -877,14 +1449,14 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { computeDistance, createLine, createPoint } from 'fastgeo';\n\nconst L = createLine('L', [0, 0], [3, 4]);\nconst P = createPoint('P', 0, 5);\nconst dist = computeDistance(P, L);\nreturn { distance: dist.value, display: dist.display };"
             },
             {
-              "id": "fastgeo-computepolygonarea",
+              "id": "fastgeo-computedistanceextrema",
               "groupId": "fastgeo-compute-metrics",
-              "name": "computePolygonArea",
-              "title": "computePolygonArea (fastgeo)",
+              "name": "computeDistanceExtrema",
+              "title": "Cực trị khoảng cách từ điểm đến đường tròn, mặt cầu hoặc Cô-nic",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-metrics, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tìm khoảng cách ngắn nhất, dài nhất và các điểm đạt cực trị từ điểm P tới CircleEntity, SphereEntity hoặc ConicEntity.",
+              "definition": "Dùng giải tích chính xác cho đường tròn/mặt cầu/parabol và tối ưu chuẩn xác cho elip/hypebol.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -893,10 +1465,32 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { computePolygonArea } from 'fastgeo';",
+                "signature": "computeDistanceExtrema(point: PointInput, target: CircleEntity | SphereEntity | ConicEntity, options?): DistanceExtremaResult",
                 "parameters": []
               },
-              "exampleCode": "import { computePolygonArea } from 'fastgeo';\n\nconst area = computePolygonArea([[0, 0], [4, 0], [5, 3], [1, 4]]);\nreturn { polygonArea: area.value, display: area.display };"
+              "exampleCode": "import { computeDistanceExtrema, createCircle, createConic, createSphere } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [1, 2], 3);\nconst resC = computeDistanceExtrema([5, 5], c);\nconst ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });\nconst resEll = computeDistanceExtrema([10, 0], ell);\nconst sph = createSphere('S', [0, 0, 0], 4);\nconst resSph = computeDistanceExtrema([0, 6, 8], sph);\nreturn {\n  circleMin: resC.minDistance.value,\n  circleMax: resC.maxDistance?.value,\n  ellipseMin: resEll.minDistance.value,\n  sphereMax: resSph.maxDistance?.value,\n  svg: renderSvg([c, resC.closestPoint, resC.farthestPoint]),\n};"
+            },
+            {
+              "id": "fastgeo-computepolygonarea",
+              "groupId": "fastgeo-compute-metrics",
+              "name": "computePolygonArea",
+              "title": "Diện tích đa giác 2D/3D & Diện tích có hướng theo công thức dây giày",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính diện tích đa giác bất kỳ (2D hoặc đồng phẳng 3D) bằng tổng bù trừ Kahan chính xác cao; hỗ trợ { signed: true, normal? }.",
+              "definition": "Thứ tự đỉnh ngược chiều kim đồng hồ cho giá trị dương, cùng chiều kim đồng hồ cho giá trị âm khi bật signed = true.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computePolygonArea(points: readonly PointInput[], options?: AreaOptions): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computePolygonArea } from 'fastgeo';\n\nconst ccw = [[0, 0], [5, 0], [5, 2], [2, 2], [2, 4], [0, 4]];\nconst cw = [...ccw].reverse();\nreturn {\n  area: computePolygonArea(ccw).value,\n  signedCCW: computePolygonArea(ccw, { signed: true }).value,\n  signedCW: computePolygonArea(cw, { signed: true }).value,\n  planar3D: computePolygonArea([[1, 0, 0], [1, 4, 0], [1, 4, 3], [1, 0, 3]], { signed: true, normal: [1, 0, 0] }).value,\n};"
             },
             {
               "id": "fastgeo-computepower",
@@ -946,11 +1540,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-evalexpr",
               "groupId": "fastgeo-compute-metrics",
               "name": "evalExpr",
-              "title": "evalExpr (fastgeo)",
+              "title": "Đánh giá biểu thức toán học an toàn kèm truy xuất thuộc tính id.attr",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-metrics, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Parser đệ quy an toàn (không dùng eval) hỗ trợ biến số, MathValue, thuộc tính thực thể GeoEntity (A.x, tri.area, tri.signedArea) và hàm lượng giác/đổi góc.",
+              "definition": "Hỗ trợ rad(deg), deg(rad), cot, sec, csc, cbrt, clamp, pow cùng các hằng pi, e, tau.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -959,10 +1553,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { evalExpr } from 'fastgeo';",
+                "signature": "evalExpr(expr: string, scope?: Record<string, ExprScopeValue>): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { evalExpr } from 'fastgeo';\n\nconst res = evalExpr('sqrt(a^2 + b^2)', { a: 5, b: 12 });\nreturn { value: res.value, display: res.display };"
+              "exampleCode": "import { createCircle, createPoint, createTriangle, evalExpr } from 'fastgeo';\n\nconst A = createPoint('A', 2, 5);\nconst tri = createTriangle('T', [0, 0], [4, 0], [0, 3]);\nconst cir = createCircle('C', [0, 0], 3);\nconst res = evalExpr('A.x + tri.area * sin(rad(30)) + cir.radius + deg(pi / 6)', { A, tri, cir });\nreturn { value: res.value, display: res.display };"
             },
             {
               "id": "fastgeo-gettypeof",
@@ -990,11 +1584,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-getvalue",
               "groupId": "fastgeo-compute-metrics",
               "name": "getValue",
-              "title": "getValue (fastgeo)",
+              "title": "Truy xuất thuộc tính số học với tùy chọn strict, unit & định dạng",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-metrics, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Đọc các thuộc tính hình học từ mọi GeoEntity (bao gồm đường dẫn center.x, signedArea, angleA..C); hỗ trợ { strict: false } trả về nan thay vì báo lỗi.",
+              "definition": "Có thể kết hợp { unit: \"deg\", format: \"surd\" | \"frac\" | \"dec\" | \"raw\", parenthesized: true } để xuất trực tiếp biểu thức toán học.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1003,10 +1597,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { getValue } from 'fastgeo';",
+                "signature": "getValue(entity: GeoEntity, property: string, options?: GetValueOptions): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { createTriangle, getValue } from 'fastgeo';\n\nconst tri = createTriangle('T', [0, 0], [6, 0], [0, 8]);\nconst area = getValue(tri, 'area');\nconst perim = getValue(tri, 'perimeter');\nreturn { area: area.value, perimeter: perim.value };"
+              "exampleCode": "import { createTriangle, getValue } from 'fastgeo';\n\nconst tri = createTriangle('T', [0, 0], [0, 3], [4, 0]);\nreturn {\n  signedArea: getValue(tri, 'signedArea', { format: 'frac', parenthesized: true }).display,\n  angleADeg: getValue(tri, 'angleA', { unit: 'deg', precision: 1 }).value,\n  missingSafe: getValue(tri, 'unknownProp', { strict: false }).display,\n};"
             },
             {
               "id": "fastgeo-tobarycentric",
@@ -1038,14 +1632,14 @@ export const fastgeoLibrary: JsLibrary = {
           "description": "Thuật toán đồ thị, tích phân/ODE, giải hình học/tối ưu, hồi quy và xác suất.",
           "items": [
             {
-              "id": "fastgeo-computebitangents",
+              "id": "fastgeo-computeannulusarea",
               "groupId": "fastgeo-compute-algorithms",
-              "name": "computeBitangents",
-              "title": "computeBitangents (fastgeo)",
+              "name": "computeAnnulusArea",
+              "title": "Diện tích hình vành khăn",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-algorithms, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tính diện tích phần nằm giữa hai đường tròn đồng tâm theo công thức pi * (R^2 - r^2).",
+              "definition": "Hỗ trợ truyền hai bán kính (R, r) hoặc hai CircleEntity đồng tâm.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1054,20 +1648,218 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { computeBitangents } from 'fastgeo';",
+                "signature": "computeAnnulusArea(outerCircleOrRadius: CircleEntity | number, innerCircleOrRadius: CircleEntity | number, options?): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { computeBitangents, createCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c1 = createCircle('C1', [-3, 0], 1.5);\nconst c2 = createCircle('C2', [3, 0], 2.5);\nconst lines = computeBitangents(c1, c2);\nreturn { bitangentCount: lines.length, svg: renderSvg([c1, c2, ...lines]) };"
+              "exampleCode": "import { computeAnnulusArea, createCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst cOut = createCircle('cOut', [0, 0], 5);\nconst cIn = createCircle('cIn', [0, 0], 3);\nreturn {\n  fromRadii: computeAnnulusArea(5, 3).value,\n  fromCircles: computeAnnulusArea(cOut, cIn).value,\n  svg: renderSvg([cOut, cIn]),\n};"
+            },
+            {
+              "id": "fastgeo-computebitangents",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeBitangents",
+              "title": "Tiếp tuyến chung ngoài & chung trong của hai đường tròn",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm tối đa 4 tiếp tuyến chung (2 tiếp tuyến chung ngoài, 2 tiếp tuyến chung trong) của hai đường tròn 2D.",
+              "definition": "Hỗ trợ lọc nhánh branch (\"all\" | \"external\" | \"internal\") và chọn tiếp tuyến which (\"all\" | \"first\" | \"second\" | 1 | 2).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeBitangents(circle1: CircleEntity, circle2: CircleEntity, options?: BitangentsOptions): readonly LineEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeBitangents, createCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c1 = createCircle('C1', [-4, 0], 2);\nconst c2 = createCircle('C2', [4, 0], 1);\nconst ext = computeBitangents(c1, c2, { branch: 'external', idPrefix: 'ext' });\nconst int1 = computeBitangents(c1, c2, { branch: 'internal', which: 1, idPrefix: 'int' });\nreturn {\n  externalCount: ext.length,\n  internalFirstSlope: int1[0].slope,\n  svg: renderSvg([c1, c2, ...ext, ...int1]),\n};"
+            },
+            {
+              "id": "fastgeo-computechordlength",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeChordLength",
+              "title": "Độ dài dây cung đường tròn / cung tròn / hình quạt",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính độ dài dây cung cắt bởi đường thẳng, theo khoảng cách tới tâm, góc ở tâm hoặc từ Arc/Sector.",
+              "definition": "Công thức 2*sqrt(R^2 - d^2) hoặc 2*R*sin(theta/2); trả về 0 khi tiếp xúc và báo lỗi nếu đường thẳng không cắt đường tròn.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeChordLength(circleOrArcOrRadius, lineOrParam?, options?): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeChordLength, createCircle, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [0, 0], 5);\nconst sec = createLine('d', [-6, 3], [6, 3]);\nreturn {\n  chordFromLine: computeChordLength(c, sec).value,\n  chordFromAngle60Deg: computeChordLength(5, Math.PI / 3, { mode: 'angle' }).value,\n  svg: renderSvg([c, sec]),\n};"
+            },
+            {
+              "id": "fastgeo-computecircularsegmentarea",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeCircularSegmentArea",
+              "title": "Diện tích hình viên phân (phần nhỏ và phần lớn)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính diện tích hình viên phân từ Arc/Sector, từ (circle, line) hoặc từ bán kính và góc ở tâm.",
+              "definition": "S = 0.5 * R^2 * (theta - sin(theta)); hỗ trợ { major: true } khi lấy phần viên phân lớn.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeCircularSegmentArea(circleOrArcOrRadius, lineOrAngle?, options?): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeCircularSegmentArea, createCircle, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [0, 0], 5);\nconst sec = createLine('d', [-6, 3], [6, 3]);\nreturn {\n  minorArea: computeCircularSegmentArea(c, sec).value,\n  majorArea: computeCircularSegmentArea(c, sec, { major: true }).value,\n  fromRadiusAngle90Deg: computeCircularSegmentArea(4, Math.PI / 2).value,\n  svg: renderSvg([c, sec]),\n};"
+            },
+            {
+              "id": "fastgeo-computeconicasymptotes",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeConicAsymptotes",
+              "title": "Hai đường tiệm cận của Hypebol",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm hai đường thẳng tiệm cận của đường hypebol từ bán trục hoặc phương trình bậc hai tổng quát.",
+              "definition": "Hỗ trợ cả góc xoay rotation và hypebol nhập qua coefficients; báo lỗi COMPUTATION_FAILED nếu đường cô-nic không phải hypebol.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeConicAsymptotes(conic: ConicEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly LineEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeConicAsymptotes, createConic, formatGeo } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst hyp = createConic({ id: 'H', conicType: 'hyperbola', semiMajor: 3, semiMinor: 4 });\nconst [a1, a2] = computeConicAsymptotes(hyp, { idPrefix: 'asym' });\nreturn {\n  asymptote1: formatGeo(a1),\n  asymptote2: formatGeo(a2),\n  svg: renderSvg([a1, a2, hyp.center]),\n};"
+            },
+            {
+              "id": "fastgeo-computeconicdirectrices",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeConicDirectrices",
+              "title": "Đường chuẩn của đường cô-nic (Elip, Hypebol, Parabol)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm 2 đường chuẩn (elip khác đường tròn, hypebol) hoặc 1 đường chuẩn (parabol) của ConicEntity.",
+              "definition": "Trả về các LineEntity vuông góc trục tiêu; báo lỗi COMPUTATION_FAILED nếu là đường tròn (tâm sai e = 0).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeConicDirectrices(conic: ConicEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly LineEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeConicDirectrices, computeConicFoci, computeDistance, createConic, formatGeo } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst par = createConic({ id: 'P', conicType: 'parabola', center: [1, -1], focalLength: 2 });\nconst [F] = computeConicFoci(par);\nconst [dir] = computeConicDirectrices(par);\nreturn {\n  directrix: formatGeo(dir),\n  focusToDirectrix: computeDistance(F, dir).value,\n  svg: renderSvg([dir, F]),\n};"
+            },
+            {
+              "id": "fastgeo-computeconicfoci",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeConicFoci",
+              "title": "Tiêu điểm đường cô-nic (Elip, Hypebol, Parabol)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Trích xuất mảng 1 hoặc 2 tiêu điểm của ConicEntity từ thông số bán trục/tiêu cự hoặc hệ số bậc hai.",
+              "definition": "Hỗ trợ ellipse, hyperbola, parabola và general conic (tính cả góc xoay rotation và tọa độ tâm).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeConicFoci(conic: ConicEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeConicFoci, createConic } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst ell = createConic({ id: 'E', conicType: 'ellipse', center: [0, 0], semiMajor: 5, semiMinor: 3 });\nconst [F1, F2] = computeConicFoci(ell, { idPrefix: 'F' });\nconst hyp = createConic({ id: 'H', conicType: 'hyperbola', semiMajor: 3, semiMinor: 4 });\nconst [HF1, HF2] = computeConicFoci(hyp, { idPrefix: 'HF' });\nreturn {\n  ellipseFoci: [[F1.x, F1.y], [F2.x, F2.y]],\n  hyperbolaFoci: [[HF1.x, HF1.y], [HF2.x, HF2.y]],\n  svg: renderSvg([F1, F2]),\n};"
+            },
+            {
+              "id": "fastgeo-computecrossproduct",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeCrossProduct",
+              "title": "Tích có hướng hai vectơ trong không gian Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính tích có hướng [u, v] = u x v trả về VectorEntity 3D trực giao với cả hai vectơ.",
+              "definition": "Dùng để tìm vectơ pháp tuyến mặt phẳng, diện tích hình bình hành/tam giác trong Oxyz.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeCrossProduct(u: VectorInput, v: VectorInput, options?: CrossProductOptions): VectorEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeCrossProduct, createVector, getValue } from 'fastgeo';\n\nconst u = createVector('u', 1, 2, -1);\nconst v = createVector('v', 3, -1, 4);\nconst w = computeCrossProduct(u, v, { id: 'uxv' });\nreturn {\n  dx: w.dx,\n  dy: w.dy,\n  dz: w.dz,\n  magnitude: getValue(w, 'length').value,\n};"
+            },
+            {
+              "id": "fastgeo-computedotproduct",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeDotProduct",
+              "title": "Tích vô hướng hai vectơ (Oxy / Oxyz)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính tích vô hướng u . v = dx1*dx2 + dy1*dy2 (+ dz1*dz2) từ hai VectorEntity hoặc bộ tọa độ 2D/3D.",
+              "definition": "Hỗ trợ cả vectơ 2D trong Oxy và vectơ 3D trong Oxyz.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeDotProduct(u: VectorInput, v: VectorInput): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDotProduct, createVector } from 'fastgeo';\n\nconst u = createVector('u', 1, 2, -1);\nconst v = createVector('v', 3, -1, 4);\nreturn {\n  dot3D: computeDotProduct(u, v).value,\n  dotOrthogonal2D: computeDotProduct([3, 4], [-4, 3]).value,\n};"
+            },
+            {
+              "id": "fastgeo-computefocalradii",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeFocalRadii",
+              "title": "Bán kính qua tiêu của điểm trên đường Cô-nic",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính các khoảng cách từ điểm M đến các tiêu điểm (MF1, MF2 cho Elip/Hypebol; MF cho Parabol).",
+              "definition": "Có tùy chọn { requireOnConic: true } để kiểm tra điểm M có thực sự nằm trên Cô-nic hay không.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeFocalRadii(conic: ConicEntity, point: PointInput, options?): readonly MathValue[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeFocalRadii, createConic, getValue } from 'fastgeo';\n\nconst ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });\nconst M = [5 * Math.cos(0.7), 3 * Math.sin(0.7)];\nconst radii = computeFocalRadii(ell, M, { requireOnConic: true });\nreturn {\n  mf1: radii[0].value,\n  mf2: radii[1].value,\n  perimeter: getValue(ell, 'perimeter').value,\n};"
             },
             {
               "id": "fastgeo-computelocussamples",
               "groupId": "fastgeo-compute-algorithms",
               "name": "computeLocusSamples",
-              "title": "computeLocusSamples (fastgeo)",
+              "title": "Lấy mẫu quỹ tích tham số & Sinh tập điểm ngẫu nhiên có hạt giống (12 chế độ)",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-algorithms, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Lấy mẫu các điểm trên đường cong tham số P(t) hoặc sinh n điểm ngẫu nhiên có seed cố định trên/trong đoạn, đường thẳng, đường tròn, tam giác, cung tròn, cô-nic, hình hộp và mặt cầu.",
+              "definition": "Hỗ trợ đủ 12 mode: on-segment, on-line, on-circle, in-circle, on-triangle, in-triangle, on-arc, on-conic, in-conic, in-box, on-sphere, in-sphere với mulberry32 PRNG xác định.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1076,10 +1868,54 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { computeLocusSamples } from 'fastgeo';",
+                "signature": "computeLocusSamples(fnOrSpec, rangeOrCount?, stepsOrOptions?, maybeOptions?): readonly PointEntity[]",
                 "parameters": []
               },
-              "exampleCode": "import { computeLocusSamples } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst pts = computeLocusSamples((t) => [3 * Math.cos(t), 2 * Math.sin(t)], [0, Math.PI], 12);\nreturn { sampleCount: pts.length, first: [pts[0].x, pts[0].y], svg: renderSvg(pts) };"
+              "exampleCode": "import { computeLocusSamples, createCircle, createTriangle, isInside } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst locusPts = computeLocusSamples((t) => [2 * Math.cos(t), Math.sin(t)], [0, 2 * Math.PI], 12);\nconst cir = createCircle('C', [0, 0], 4);\nconst tri = createTriangle('T', [-3, -2], [3, -2], [0, 4]);\nconst inCir = computeLocusSamples({ mode: 'in-circle', circle: cir }, 16, { seed: 7 });\nconst onTri = computeLocusSamples({ on: tri }, 12, { seed: 19 });\nreturn {\n  locusCount: locusPts.length,\n  inCircleAllInside: inCir.every((p) => isInside(p, cir)),\n  onTriangleCount: onTri.length,\n  svg: renderSvg([cir, tri, ...inCir, ...onTri]),\n};"
+            },
+            {
+              "id": "fastgeo-computeparallelepipedvolume",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeParallelepipedVolume",
+              "title": "Thể tích khối hộp từ 3 cạnh hoặc 4 đỉnh (Oxyz)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính |[u, v] . w| từ 3 vectơ cạnh chung đỉnh hoặc từ 4 điểm (A, B, C, D) đại diện cho AB, AC, AD.",
+              "definition": "Hỗ trợ hai overload: (u, v, w) cho 3 vectơ và (A, B, C, D) cho 4 đỉnh.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeParallelepipedVolume(uOrA, vOrB, wOrC, d?): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeParallelepipedVolume } from 'fastgeo';\n\nreturn {\n  fromVectors: computeParallelepipedVolume([1, 2, -1], [3, -1, 4], [2, 1, 5]).value,\n  fromPoints: computeParallelepipedVolume([0, 0, 0], [3, 0, 0], [0, 4, 0], [0, 0, 5]).value,\n};"
+            },
+            {
+              "id": "fastgeo-computeparalleltangents",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeParallelTangents",
+              "title": "Tiếp tuyến đường tròn / Cô-nic song song với phương cho trước",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm các tiếp tuyến của CircleEntity hoặc ConicEntity (Elip, Hypebol, Parabol) song song với một đường thẳng, vector hoặc góc nghiêng.",
+              "definition": "Hỗ trợ bộ chọn which (\"all\" | \"first\" | \"second\" | \"near\" | \"far\" | \"left\" | \"right\" | \"top\" | \"bottom\" | 0 | 1) và điểm tham chiếu nearTo.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeParallelTangents(directionOrLine: DirectionTargetInput, target: CircleEntity | ConicEntity, options?: ParallelTangentsOptions): readonly LineEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeParallelTangents, createCircle, createConic, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst dir = createLine('d', [0, 0], [3, 4]);\nconst circle = createCircle('O', [0, 0], 5);\nconst circleTangents = computeParallelTangents(dir, circle, { idPrefix: 'tc' });\nconst ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });\nconst topTangent = computeParallelTangents([1, 0], ell, { which: 'top', idPrefix: 'te' });\nreturn {\n  circleTangentCount: circleTangents.length,\n  topEllipseInterceptY: topTangent[0].yIntercept,\n  svg: renderSvg([circle, dir, ...circleTangents]),\n};"
             },
             {
               "id": "fastgeo-computepointtosegmentdistance",
@@ -1102,6 +1938,50 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { computePointToSegmentDistance } from 'fastgeo';\n\nreturn {\n  inside: computePointToSegmentDistance([2, 3], [0, 0], [4, 0]).value,\n  beyondEnd: computePointToSegmentDistance([7, 4], [0, 0], [4, 0]).value,\n};"
+            },
+            {
+              "id": "fastgeo-computepolygonperimeter",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computePolygonPerimeter",
+              "title": "Chu vi đa giác bất kỳ (2D/3D)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính tổng độ dài các cạnh của đa giác khép kín từ mảng tọa độ đỉnh (từ 3 đỉnh trở lên).",
+              "definition": "Dùng phép cộng bù sai Kahan để tính chu vi chính xác cho tam giác, tứ giác và n-giác trong 2D hoặc 3D.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computePolygonPerimeter(points: readonly PointInput[]): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computePolygonArea, computePolygonPerimeter } from 'fastgeo';\n\nconst rect = [[0, 0], [4, 0], [4, 3], [0, 3]];\nreturn {\n  perimeter: computePolygonPerimeter(rect).value,\n  area: computePolygonArea(rect).value,\n};"
+            },
+            {
+              "id": "fastgeo-computequadrilateralmetrics",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeQuadrilateralMetrics",
+              "title": "Diện tích và chu vi các tứ giác đặc biệt THCS",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính diện tích, chu vi và thông số phụ cho hình vuông, hình chữ nhật, hình bình hành, hình thoi và hình thang.",
+              "definition": "Hỗ trợ đầy đủ các bộ tham số kích thước quen thuộc như hai đường chéo hình thoi, hai đáy & chiều cao hình thang (hoặc hình thang cân).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeQuadrilateralMetrics(kind: SpecialQuadrilateralKind, spec: SpecialQuadrilateralSpec): QuadrilateralMetrics",
+                "parameters": []
+              },
+              "exampleCode": "import { computeQuadrilateralMetrics } from 'fastgeo';\n\nconst rhombus = computeQuadrilateralMetrics('rhombus', { d1: 6, d2: 8 });\nconst trapezoid = computeQuadrilateralMetrics('trapezoid', { base1: 4, base2: 10, height: 4, isosceles: true });\nreturn {\n  rhombusArea: rhombus.area.value,\n  rhombusPerimeter: rhombus.perimeter.value,\n  trapezoidArea: trapezoid.area.value,\n  trapezoidMidsegment: trapezoid.midsegment?.value,\n  trapezoidPerimeter: trapezoid.perimeter.value,\n};"
             },
             {
               "id": "fastgeo-computeradicalaxis",
@@ -1148,6 +2028,94 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { computeRadicalCenter, createCircle } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c1 = createCircle('C1', [0, 0], 2);\nconst c2 = createCircle('C2', [4, 0], 2);\nconst c3 = createCircle('C3', [2, 3], 1.5);\nconst rc = computeRadicalCenter(c1, c2, c3);\nreturn { radicalCenter: [rc.x, rc.y], svg: renderSvg([c1, c2, c3, rc]) };"
             },
             {
+              "id": "fastgeo-computeregularpolygon",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeRegularPolygon",
+              "title": "Chu vi, diện tích và bán kính đa giác đều n cạnh",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính đầy đủ cạnh a, bán kính ngoại tiếp R, nội tiếp r (trung đoạn), chu vi, diện tích, góc trong và góc ngoài.",
+              "definition": "Hỗ trợ truyền một trong ba đại lượng { side }, { circumradius }, hoặc { inradius } với số cạnh n >= 3.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeRegularPolygon(sides: number, spec: RegularPolygonSpec): RegularPolygonMetrics",
+                "parameters": []
+              },
+              "exampleCode": "import { computeRegularPolygon } from 'fastgeo';\n\nconst hex = computeRegularPolygon(6, { side: 4 });\nreturn {\n  circumradius: hex.circumradius.value,\n  inradius: hex.inradius.value,\n  perimeter: hex.perimeter.value,\n  area: hex.area.value,\n  interiorDeg: (hex.interiorAngle.value * 180) / Math.PI,\n};"
+            },
+            {
+              "id": "fastgeo-computesegmentratio",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeSegmentRatio",
+              "title": "Tỉ số đoạn thẳng, Tỉ số đơn & Tỉ số kép xạ ảnh (Cross-ratio)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính tỉ số độ dài |AB|/|CD|, tỉ số có hướng trên đoạn song song, tỉ số đơn (A, B; C) và tỉ số kép (A, B; C, D) của hàng điểm/chùm 4 đường thẳng.",
+              "definition": "Hỗ trợ mode: \"ratio\" | \"signed\" | \"simple-ratio\" | \"cross-ratio\"; với 4 điểm liên hợp điều hòa (A, B; C, D) = -1.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeSegmentRatio(aOrSeg1, bOrSeg2, cOrOpts?, d?, options?): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeSegmentRatio, createConjugatePoint, createLine, createPoint } from 'fastgeo';\n\nconst A = createPoint('A', 0, 0);\nconst B = createPoint('B', 6, 0);\nconst C = createPoint('C', 2, 0);\nconst D = createConjugatePoint('D', { a: A, b: B, c: C }, 'harmonic');\nconst s1 = createLine('AB', A, B, { segment: true });\nconst s2 = createLine('CD', [0, 0], [0, 2], { segment: true });\nreturn {\n  ratioLines: computeSegmentRatio(s1, s2).value,\n  simpleRatio: computeSegmentRatio(A, B, C, { mode: 'simple-ratio' }).value,\n  crossRatio: computeSegmentRatio(A, B, C, D, { mode: 'cross-ratio' }).value,\n};"
+            },
+            {
+              "id": "fastgeo-computesolidmetrics",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeSolidMetrics",
+              "title": "Diện tích xung quanh, toàn phần & thể tích khối không gian THPT",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính kích thước, S_xq, S_tp và thể tích V cho hình nón, trụ, nón cụt, cầu, lập phương, hộp chữ nhật, lăng trụ, chóp và tứ diện.",
+              "definition": "Hỗ trợ cả tham số hình học (bán kính, chiều cao, đường sinh) lẫn tọa độ 3D đa diện (basePoints, apex, vertices).",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeSolidMetrics(kind: SolidKind, spec: SolidSpec): SolidMetrics",
+                "parameters": []
+              },
+              "exampleCode": "import { computeSolidMetrics } from 'fastgeo';\n\nconst cone = computeSolidMetrics('cone', { radius: 3, height: 4 });\nconst cyl = computeSolidMetrics('cylinder', { diameter: 6, height: 5 });\nconst pyr = computeSolidMetrics('pyramid', {\n  basePoints: [[0, 0, 0], [4, 0, 0], [4, 4, 0], [0, 4, 0]],\n  apex: [2, 2, 6],\n});\nreturn {\n  coneSlant: cone.slantHeight?.value,\n  coneTotalArea: cone.totalArea?.value,\n  coneVolume: cone.volume.value,\n  cylVolume: cyl.volume.value,\n  pyramidVolume: pyr.volume.value,\n};"
+            },
+            {
+              "id": "fastgeo-computespheresectionradius",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeSphereSectionRadius",
+              "title": "Bán kính đường tròn giao tuyến mặt cầu và mặt phẳng",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính r = sqrt(R^2 - d(I, (P))^2); trả về 0 khi tiếp xúc và báo lỗi nếu mặt phẳng không cắt mặt cầu.",
+              "definition": "Phục vụ bài toán thiết diện mặt cầu cắt bởi mặt phẳng trong Oxyz.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeSphereSectionRadius(sphere: SphereEntity, plane: PlaneEntity, options?): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeSphereSectionRadius, createPlane, createSphere } from 'fastgeo';\n\nconst S = createSphere('S', [1, 2, 3], 5);\nconst P = createPlane('P', [1, 2, 6], [0, 0, 1]);\nreturn {\n  sectionRadius: computeSphereSectionRadius(S, P).value,\n};"
+            },
+            {
               "id": "fastgeo-computesweep",
               "groupId": "fastgeo-compute-algorithms",
               "name": "computeSweep",
@@ -1168,6 +2136,116 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { computeSweep } from 'fastgeo';\n\nconst rows = computeSweep((t) => ({ radius: t, area: Math.PI * t * t }), [1, 4], 4);\nreturn { steps: rows.length, lastArea: rows[rows.length - 1].value.area };"
+            },
+            {
+              "id": "fastgeo-computetangentcircles",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeTangentCircles",
+              "title": "Giải 5 bài toán đường tròn tiếp xúc & Bài toán Apollonius (PPL, PLL, PPC, LLR, CCC)",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm toàn bộ đường tròn thỏa điều kiện tiếp xúc: qua 2 điểm + tiếp xúc đường (PPL), qua 1 điểm + tiếp xúc 2 đường (PLL), qua 2 điểm + tiếp xúc đường tròn (PPC), bán kính R + tiếp xúc 2 đường (LLR), và tiếp xúc 3 đường tròn (Apollonius CCC).",
+              "definition": "Hỗ trợ lọc kiểu tiếp xúc contact (\"all\" | \"external\" | \"internal\" | \"enclosing\" | \"enclosed\" | [m1, m2, m3]) cho CCC và bộ chọn solution/which/nearTo/filter.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeTangentCircles(spec: TangentCirclesSpec, options?: TangentCirclesOptions): readonly CircleEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeTangentCircles, createCircle, createLine } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst ox = createLine('Ox', [0, 0], [1, 0]);\nconst oy = createLine('Oy', [0, 0], [0, 1]);\nconst ppl = computeTangentCircles({ kind: 'ppl', p1: [0, 1], p2: [0, 9], line: ox });\nconst pll = computeTangentCircles({ kind: 'pll', point: [1, 2], line1: ox, line2: oy });\nconst c1 = createCircle('C1', [-4, 0], 1);\nconst c2 = createCircle('C2', [4, 0], 1.5);\nconst c3 = createCircle('C3', [0, 5], 2);\nconst ccc = computeTangentCircles({ kind: 'ccc', c1, c2, c3 });\nconst cccExt = computeTangentCircles({ c1, c2, c3 }, { contact: 'external', id: 'ApExt' });\nreturn {\n  pplCount: ppl.length,\n  pllRadii: pll.map((c) => c.radius).sort((a, b) => a - b),\n  cccTotalSolutions: ccc.length,\n  externalApolloniusRadius: cccExt[0].radius,\n  svg: renderSvg([c1, c2, c3, cccExt[0]]),\n};"
+            },
+            {
+              "id": "fastgeo-computetangentlines",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeTangentLines",
+              "title": "Tiếp tuyến của đường tròn tại điểm hoặc từ điểm ngoài",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Trả về mảng 1 tiếp tuyến (nếu điểm nằm trên đường tròn) hoặc 2 tiếp tuyến (nếu điểm nằm ngoài đường tròn).",
+              "definition": "Báo lỗi COMPUTATION_FAILED nếu điểm nằm hẳn bên trong đường tròn.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeTangentLines(point: PointInput, circle: CircleEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly LineEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeTangentLines, createCircle, createPoint, isTangent } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [0, 0], 3);\nconst P = createPoint('P', 5, 0);\nconst lines = computeTangentLines(P, c, { idPrefix: 't' });\nreturn {\n  count: lines.length,\n  allTangent: lines.every((l) => isTangent(l, c)),\n  svg: renderSvg([c, P, ...lines]),\n};"
+            },
+            {
+              "id": "fastgeo-computetangentpoints",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeTangentPoints",
+              "title": "Tiếp điểm kẻ từ một điểm tới đường tròn",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm 1 tiếp điểm (nếu điểm nằm trên đường tròn) hoặc 2 tiếp điểm (nếu điểm nằm ngoài đường tròn).",
+              "definition": "Báo lỗi COMPUTATION_FAILED nếu điểm nằm hẳn bên trong đường tròn.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeTangentPoints(point: PointInput, circle: CircleEntity, options?: { idPrefix?: string; tolerance?: number; meta? }): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeTangentPoints, createCircle, createLine, createPoint } from 'fastgeo';\nimport { renderSvg } from 'fastgeo/svg';\n\nconst c = createCircle('cO', [0, 0], 3);\nconst P = createPoint('P', 5, 0);\nconst [T1, T2] = computeTangentPoints(P, c, { idPrefix: 'T' });\nconst t1 = createLine('PT1', P, T1, { segment: true });\nconst t2 = createLine('PT2', P, T2, { segment: true });\nreturn {\n  t1: [T1.x, T1.y],\n  t2: [T2.x, T2.y],\n  svg: renderSvg([c, P, T1, T2, t1, t2]),\n};"
+            },
+            {
+              "id": "fastgeo-computetetrahedronvolume",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeTetrahedronVolume",
+              "title": "Thể tích khối tứ diện ABCD trong Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính V_ABCD = (1/6) | [AB, AC] . AD | từ bốn điểm bất kỳ trong không gian.",
+              "definition": "Tương thích cả PointEntity và bộ tọa độ [x, y, z].",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeTetrahedronVolume(a: PointInput, b: PointInput, c: PointInput, d: PointInput): MathValue",
+                "parameters": []
+              },
+              "exampleCode": "import { computeTetrahedronVolume, createPoint } from 'fastgeo';\n\nconst A = createPoint('A', 0, 0, 0);\nconst B = createPoint('B', 3, 0, 0);\nconst C = createPoint('C', 0, 4, 0);\nconst D = createPoint('D', 0, 0, 5);\nreturn {\n  volume: computeTetrahedronVolume(A, B, C, D).value,\n};"
+            },
+            {
+              "id": "fastgeo-computetrianglelengths",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "computeTriangleLengths",
+              "title": "Độ dài đường cao, trung tuyến và phân giác tam giác",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tính bộ ba [v_a, v_b, v_c] cho cạnh, đường cao (ha, hb, hc), trung tuyến (ma, mb, mc), phân giác trong và ngoài.",
+              "definition": "Hỗ trợ kind = \"side\" | \"altitude\" | \"median\" | \"bisector\" | \"external-bisector\"; tương đồng getValue(tri, \"ha\" | \"ma\" | \"la\").",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "computeTriangleLengths(triangle: TriangleEntity, kind: TriangleLengthKind): readonly [MathValue, MathValue, MathValue]",
+                "parameters": []
+              },
+              "exampleCode": "import { computeTriangleLengths, createTriangle, getValue } from 'fastgeo';\n\nconst tri = createTriangle('ABC', [0, 0], [4, 0], [0, 3]);\nconst altitudes = computeTriangleLengths(tri, 'altitude').map((x) => x.value);\nconst medians = computeTriangleLengths(tri, 'median').map((x) => x.value);\nconst bisectors = computeTriangleLengths(tri, 'bisector').map((x) => x.value);\nreturn {\n  semiperimeter: getValue(tri, 'semiperimeter').value,\n  altitudes,\n  medians,\n  bisectors,\n};"
             },
             {
               "id": "fastgeo-computetrianglesides",
@@ -1192,14 +2270,14 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { computeTriangleSides, createPoint, createTriangle } from 'fastgeo';\n\nconst tri = createTriangle('T', createPoint('A', 0, 0), createPoint('B', 4, 0), createPoint('C', 0, 3));\nconst [a, b, c] = computeTriangleSides(tri);\nreturn { a: a.value, b: b.value, c: c.value };"
             },
             {
-              "id": "fastgeo-frombarycentric",
+              "id": "fastgeo-computetrigratios",
               "groupId": "fastgeo-compute-algorithms",
-              "name": "fromBarycentric",
-              "title": "Dựng điểm từ tọa độ tỷ cự (u : v : w)",
+              "name": "computeTrigRatios",
+              "title": "Tỉ số lượng giác sin, cos, tan, cot của góc",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Hàm ngược của toBarycentric: tạo điểm từ tọa độ tỷ cự đối với tam giác (chuẩn hóa theo u+v+w).",
-              "definition": "P = (uA + vB + wC) / (u + v + w). Báo lỗi nếu u+v+w = 0 (điểm vô cực).",
+              "summary": "Tính đồng thời 4 tỉ số lượng giác sin, cos, tan, cot từ số đo góc (radian) hoặc từ 3 điểm A-B-C.",
+              "definition": "Trả về MathValue với display = \"undefined\" (value = null) tại các điểm không xác định của tan hoặc cot.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1208,20 +2286,20 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "fromBarycentric(id: Identifier, triangle: TriangleEntity, u: number, v: number, w: number, options?: { meta? }): PointEntity",
+                "signature": "computeTrigRatios(angleOrA: number | MathValue | PointInput, vertex?: PointInput, c?: PointInput): TrigRatiosResult",
                 "parameters": []
               },
-              "exampleCode": "import { createPoint, createTriangle, fromBarycentric, toBarycentric } from 'fastgeo';\n\nconst tri = createTriangle('T', createPoint('A', 0, 0), createPoint('B', 6, 0), createPoint('C', 0, 3));\nconst G = fromBarycentric('G', tri, 1, 1, 1);\nreturn { centroid: [G.x, G.y], back: toBarycentric(tri, G) };"
+              "exampleCode": "import { computeTrigRatios } from 'fastgeo';\n\nconst r60 = computeTrigRatios(Math.PI / 3);\nconst rABC = computeTrigRatios([4, 0], [0, 0], [0, 3]);\nreturn {\n  sin60: r60.sin.value,\n  cos60: r60.cos.value,\n  tan60: r60.tan.value,\n  cot60: r60.cot.value,\n  rightAngleTan: rABC.tan.display,\n};"
             },
             {
-              "id": "fastgeo-projectpointonline",
+              "id": "fastgeo-computetripleproduct",
               "groupId": "fastgeo-compute-algorithms",
-              "name": "projectPointOnLine",
-              "title": "Hình chiếu vuông góc của điểm lên đường thẳng",
+              "name": "computeTripleProduct",
+              "title": "Tích hỗn tạp ba vectơ [u, v] . w trong Oxyz",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Trả về PointEntity là chân đường vuông góc hạ từ một điểm xuống đường thẳng (giữ nguyên z).",
-              "definition": "Chiếu trực giao điểm P lên đường thẳng d trong mặt phẳng XY; chuẩn hóa theo a²+b² nên dùng được với đường thẳng chưa chuẩn hóa.",
+              "summary": "Tính định thức cấp ba [u, v] . w để kiểm tra đồng phẳng và tính thể tích khối không gian.",
+              "definition": "Trả về MathValue có dấu; bằng 0 khi và chỉ khi ba vectơ đồng phẳng.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1230,20 +2308,64 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "projectPointOnLine(id: Identifier, point: PointInput, line: LineEntity, options?: { meta? }): PointEntity",
+                "signature": "computeTripleProduct(u: VectorInput, v: VectorInput, w: VectorInput): MathValue",
                 "parameters": []
               },
-              "exampleCode": "import { createLine, createPoint, projectPointOnLine } from 'fastgeo';\n\nconst line = createLine('d', createPoint('A', 0, 0), createPoint('B', 4, 0));\nconst H = projectPointOnLine('H', [1.5, 3], line);\nreturn { x: H.x, y: H.y };"
+              "exampleCode": "import { computeTripleProduct, createVector } from 'fastgeo';\n\nconst u = createVector('u', 1, 2, -1);\nconst v = createVector('v', 3, -1, 4);\nconst w = [2, 1, 5];\nreturn {\n  tripleProduct: computeTripleProduct(u, v, w).value,\n  coplanarCheck: computeTripleProduct([1, 0, 0], [0, 1, 0], [2, 3, 0]).value,\n};"
+            },
+            {
+              "id": "fastgeo-intersectlineconic",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "intersectLineConic",
+              "title": "Giao điểm của đường thẳng / đoạn / tia và đường Cô-nic",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm 0, 1 hoặc 2 giao điểm giữa đường thẳng 2D và Elip, Hypebol hoặc Parabol (hỗ trợ cả cô-nic xoay và hệ số bậc 2), kèm domain/otherThan/which.",
+              "definition": "Chuyển đường thẳng về hệ tọa độ chính tắc của ConicEntity để giải chính xác các trường hợp cắt, tiếp xúc và song song tiệm cận/trục.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectLineConic(line: LineEntity, conic: ConicEntity, options?: IntersectLineQueryOptions): readonly PointEntity[]",
+                "parameters": []
+              },
+              "exampleCode": "import { createConic, createLine, intersectLineConic } from 'fastgeo';\n\nconst ell = createConic({ id: 'E', conicType: 'ellipse', semiMajor: 5, semiMinor: 3 });\nconst sec = createLine('d', [0, 3], [5, 0]);\nconst hits = intersectLineConic(sec, ell, { idPrefix: 'I' });\nconst par = createConic({ id: 'P', conicType: 'parabola', focalLength: 1 });\nconst [pTop] = intersectLineConic(createLine('v', [4, -5], [4, 5]), par, { id: 'T', which: 'top' });\nreturn {\n  ellipseHits: hits.map((p) => [p.x, p.y]),\n  parabolaTop: [pTop.x, pTop.y],\n};"
+            },
+            {
+              "id": "fastgeo-intersectlineplane",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "intersectLinePlane",
+              "title": "Giao điểm của đường thẳng và mặt phẳng trong không gian Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Tìm giao điểm duy nhất của đường thẳng (2D hoặc 3D) với mặt phẳng ax + by + cz + d = 0, có hỗ trợ domain (\"line\"|\"segment\"|\"ray\").",
+              "definition": "Giải tham số t từ phương trình đường thẳng P0 + t*u và phương trình mặt phẳng; báo lỗi nếu đường thẳng song song hoặc nằm trong mặt phẳng.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "intersectLinePlane(id: Identifier, line: LineEntity, plane: PlaneEntity, options?: { domain?; tolerance?; meta? }): PointEntity",
+                "parameters": []
+              },
+              "exampleCode": "import { computeDistance, createLine3D, createPlane, intersectLinePlane } from 'fastgeo';\n\nconst plane = createPlane({ id: 'P', coeffs: [1, 1, 1, -6] });\nconst d = createLine3D('d', [0, 0, 0], [1, 2, 3]);\nconst M = intersectLinePlane('M', d, plane);\nreturn {\n  point: [M.x, M.y, M.z],\n  distToPlane: computeDistance(M, plane).value,\n};"
             },
             {
               "id": "fastgeo-solvegeo",
               "groupId": "fastgeo-compute-algorithms",
               "name": "solveGeo",
-              "title": "solveGeo (fastgeo)",
+              "title": "Giải phương trình hình học số & Bộ đo lường có cấu trúc GeoSolveSpec",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm compute-algorithms, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Tìm nghiệm số theo vector tham số ban đầu hoặc thực hiện phép đo trực tiếp theo spec (distance, angle, area, polygon-area, perimeter, tetrahedron-volume, power, barycentric-coords).",
+              "definition": "Khi truyền hàm mục tiêu f(params) -> number, giải f(x) = 0 bằng tìm kiếm tọa độ; khi truyền object { type, ... }, trả về trực tiếp kết quả đo 2D/3D.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -1252,10 +2374,32 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { solveGeo } from 'fastgeo';",
+                "signature": "solveGeo(objectiveOrSpec, initialGuess?, options?): SolveResult | MathValue | TrigRatiosResult | readonly [number, number, number]",
                 "parameters": []
               },
-              "exampleCode": "import { solveGeo } from 'fastgeo';\n\nconst sol = solveGeo(([x, y]) => (x - 3) ** 2 + (y + 2) ** 2, [0, 0], { tolerance: 1e-8 });\nreturn { converged: sol.converged, params: sol.params, residual: sol.residual };"
+              "exampleCode": "import { createTriangle, solveGeo } from 'fastgeo';\n\nconst root = solveGeo(([x = 0]) => x * x - 9, [1.5]);\nconst tri = createTriangle('T', [0, 0], [4, 0], [0, 3]);\nconst ang = solveGeo({ type: 'angle', between: [[1, 0], [0, 0], [0, 1]], unit: 'deg' });\nconst signed = solveGeo({ type: 'polygon-area', points: [[0, 0], [0, 3], [4, 0]], signed: true });\nreturn {\n  rootX: root.params[0],\n  angleDeg: ang.angle.value,\n  signedArea: signed.value,\n  bary: solveGeo({ type: 'barycentric-coords', point: [1, 1], triangle: tri }),\n};"
+            },
+            {
+              "id": "fastgeo-solvelineplaneextrema",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "solveLinePlaneExtrema",
+              "title": "Bài toán cực trị trên đường thẳng Oxy hoặc mặt phẳng Oxyz",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Giải min(MA + MB), max|MA - MB|, min(sum w_i MP_i^2) và min|sum w_i vec(MP_i)| với M chạy trên đường thẳng hoặc mặt phẳng.",
+              "definition": "Hỗ trợ đường thẳng 2D/3D và mặt phẳng 3D với phép đối xứng giải tích và tâm tỉ cự.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "solveLinePlaneExtrema(target: LineEntity | PlaneEntity, points: readonly PointInput[], options?): LinePlaneExtremaResult",
+                "parameters": []
+              },
+              "exampleCode": "import { createLine, createPlane, solveLinePlaneExtrema } from 'fastgeo';\n\nconst ox = createLine('ox', [0, 0], [1, 0]);\nconst sumMin = solveLinePlaneExtrema(ox, [[0, 1], [4, 3]], { objective: 'sum-distances' });\nconst diffMax = solveLinePlaneExtrema(ox, [[0, 1], [2, 3]], { objective: 'diff-distances' });\nconst pZ0 = createPlane('P', [0, 0, 0], [0, 0, 1]);\nconst vecMin = solveLinePlaneExtrema(pZ0, [[1, 2, 3], [4, -1, 6]], {\n  objective: 'weighted-vector',\n  weights: [2, 1],\n});\nreturn {\n  sumMinPoint: [sumMin.point.x, sumMin.point.y],\n  sumMinValue: sumMin.value.value,\n  diffMaxPoint: [diffMax.point.x, diffMax.point.y],\n  vecMinPoint: [vecMin.point.x, vecMin.point.y, vecMin.point.z],\n  vecMinValue: vecMin.value.value,\n};"
             },
             {
               "id": "fastgeo-solveoptimization",
@@ -1278,6 +2422,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { solveOptimization } from 'fastgeo';\n\nconst opt = solveOptimization(([x]) => (x - 2.5) ** 2 + 4, [[0, 5]], { tolerance: 1e-6 });\nreturn { bestParams: opt.params, bestValue: opt.value };"
+            },
+            {
+              "id": "fastgeo-solverighttriangle",
+              "groupId": "fastgeo-compute-algorithms",
+              "name": "solveRightTriangle",
+              "title": "Giải hệ thức lượng trong tam giác vuông",
+              "kind": "function",
+              "subpath": "fastgeo",
+              "summary": "Giải toàn bộ cạnh huyền a, hai cạnh góc vuông b, c, đường cao h, hình chiếu b', c', góc nhọn, diện tích và chu vi.",
+              "definition": "Nhận vào TriangleEntity vuông hoặc bất kỳ cặp thông số độc lập nào (b, c), (a, h), (h, bPrime), (a, angleB), v.v.",
+              "modules": [
+                {
+                  "name": "fastgeo",
+                  "purpose": "Subpath export ."
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "solveRightTriangle(input: TriangleEntity | RightTriangleInput): RightTriangleMetrics",
+                "parameters": []
+              },
+              "exampleCode": "import { solveRightTriangle } from 'fastgeo';\n\nconst sol = solveRightTriangle({ h: 4.8, bPrime: 3.6 });\nreturn {\n  a: sol.a.value,\n  b: sol.b.value,\n  c: sol.c.value,\n  cPrime: sol.cPrime.value,\n  area: sol.area.value,\n  perimeter: sol.perimeter.value,\n};"
             }
           ]
         },
@@ -2529,11 +3695,11 @@ export const fastgeoLibrary: JsLibrary = {
               "id": "fastgeo-formatgeo",
               "groupId": "fastgeo-errors-serialization",
               "name": "formatGeo",
-              "title": "formatGeo (fastgeo)",
+              "title": "Định dạng thực thể và giá trị số theo dec, frac, surd (căn thức) hoặc raw",
               "kind": "function",
               "subpath": "fastgeo",
-              "summary": "Biểu tượng function thuộc nhóm errors-serialization, export từ \"fastgeo\".",
-              "definition": "Thuộc hợp đồng công khai (fastgeo) của fastgeo v2.0.0.",
+              "summary": "Chuyển GeoEntity, MathValue hoặc số thực sang chuỗi toán học gọn với phân số liên phân (frac) và căn bậc hai/bội số π (surd).",
+              "definition": "Hỗ trợ parenthesized: true để bọc dấu ngoặc an toàn khi ghép vào công thức đại số.",
               "modules": [
                 {
                   "name": "fastgeo",
@@ -2542,10 +3708,10 @@ export const fastgeoLibrary: JsLibrary = {
               ],
               "relatedApis": [],
               "syntax": {
-                "signature": "import { formatGeo } from 'fastgeo';",
+                "signature": "formatGeo(entityOrValue: GeoEntity | MathValue | number, options?: FormatGeoOptions): string",
                 "parameters": []
               },
-              "exampleCode": "import { createCircle, formatGeo } from 'fastgeo';\n\nconst c = createCircle('C_fmt', [2, -3], 4);\nreturn { text: formatGeo(c, { precision: 2 }) };"
+              "exampleCode": "import { createPoint, formatGeo } from 'fastgeo';\n\nreturn {\n  frac: formatGeo(-0.75, { format: 'frac', parenthesized: true }),\n  surdRoot: formatGeo(2 * Math.sqrt(3), { format: 'surd' }),\n  surdPi: formatGeo((3 * Math.PI) / 4, { format: 'surd' }),\n  pointSurd: formatGeo(createPoint('Q', 0.5, -Math.SQRT2), { format: 'surd' }),\n};"
             },
             {
               "id": "fastgeo-isfastgeoerror",
@@ -2629,6 +3795,50 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { AbortSignalLike } from 'fastgeo/types';\n\nreturn { exported: typeof AbortSignalLike, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-apolloniuscontactmode",
+              "groupId": "fastgeo-types-options",
+              "name": "ApolloniusContactMode",
+              "title": "ApolloniusContactMode (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ApolloniusContactMode } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ApolloniusContactMode } from 'fastgeo/types';\n\nreturn { exported: typeof ApolloniusContactMode, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-areaoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "AreaOptions",
+              "title": "AreaOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { AreaOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { AreaOptions } from 'fastgeo/types';\n\nreturn { exported: typeof AreaOptions, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-canvasrenderoptions",
               "groupId": "fastgeo-types-options",
               "name": "CanvasRenderOptions",
@@ -2649,6 +3859,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { CanvasRenderOptions } from 'fastgeo/types';\n\nreturn { exported: typeof CanvasRenderOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-computeangleoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "ComputeAngleOptions",
+              "title": "ComputeAngleOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ComputeAngleOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ComputeAngleOptions } from 'fastgeo/types';\n\nreturn { exported: typeof ComputeAngleOptions, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-contextoptions",
@@ -2717,6 +3949,50 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { DelimitedOptions } from 'fastgeo/types';\n\nreturn { exported: typeof DelimitedOptions, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-geosolvespec",
+              "groupId": "fastgeo-types-options",
+              "name": "GeoSolveSpec",
+              "title": "GeoSolveSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { GeoSolveSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { GeoSolveSpec } from 'fastgeo/types';\n\nreturn { exported: typeof GeoSolveSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-getvalueoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "GetValueOptions",
+              "title": "GetValueOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { GetValueOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { GetValueOptions } from 'fastgeo/types';\n\nreturn { exported: typeof GetValueOptions, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-globalsetupoptions",
               "groupId": "fastgeo-types-options",
               "name": "GlobalSetupOptions",
@@ -2761,6 +4037,50 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { LegendSpec } from 'fastgeo/types';\n\nreturn { exported: typeof LegendSpec, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-lineplaneextremaoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "LinePlaneExtremaOptions",
+              "title": "LinePlaneExtremaOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { LinePlaneExtremaOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { LinePlaneExtremaOptions } from 'fastgeo/types';\n\nreturn { exported: typeof LinePlaneExtremaOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-optimizeoptions",
+              "groupId": "fastgeo-types-options",
+              "name": "OptimizeOptions",
+              "title": "OptimizeOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { OptimizeOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { OptimizeOptions } from 'fastgeo/types';\n\nreturn { exported: typeof OptimizeOptions, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-projector3doptions",
               "groupId": "fastgeo-types-options",
               "name": "Projector3DOptions",
@@ -2783,6 +4103,94 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { Projector3DOptions } from 'fastgeo/types';\n\nreturn { exported: typeof Projector3DOptions, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-randompointmode",
+              "groupId": "fastgeo-types-options",
+              "name": "RandomPointMode",
+              "title": "RandomPointMode (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RandomPointMode } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RandomPointMode } from 'fastgeo/types';\n\nreturn { exported: typeof RandomPointMode, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-randompointsspec",
+              "groupId": "fastgeo-types-options",
+              "name": "RandomPointsSpec",
+              "title": "RandomPointsSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RandomPointsSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RandomPointsSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RandomPointsSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-regularpolygonspec",
+              "groupId": "fastgeo-types-options",
+              "name": "RegularPolygonSpec",
+              "title": "RegularPolygonSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RegularPolygonSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RegularPolygonSpec } from 'fastgeo/types';\n\nreturn { exported: typeof RegularPolygonSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-righttriangleinput",
+              "groupId": "fastgeo-types-options",
+              "name": "RightTriangleInput",
+              "title": "RightTriangleInput (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RightTriangleInput } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RightTriangleInput } from 'fastgeo/types';\n\nreturn { exported: typeof RightTriangleInput, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-sceneoptions",
               "groupId": "fastgeo-types-options",
               "name": "SceneOptions",
@@ -2803,6 +4211,94 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { SceneOptions } from 'fastgeo/types';\n\nreturn { exported: typeof SceneOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-segmentratiomode",
+              "groupId": "fastgeo-types-options",
+              "name": "SegmentRatioMode",
+              "title": "SegmentRatioMode (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SegmentRatioMode } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SegmentRatioMode } from 'fastgeo/types';\n\nreturn { exported: typeof SegmentRatioMode, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-segmentratiooptions",
+              "groupId": "fastgeo-types-options",
+              "name": "SegmentRatioOptions",
+              "title": "SegmentRatioOptions (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SegmentRatioOptions } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SegmentRatioOptions } from 'fastgeo/types';\n\nreturn { exported: typeof SegmentRatioOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-solidspec",
+              "groupId": "fastgeo-types-options",
+              "name": "SolidSpec",
+              "title": "SolidSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SolidSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SolidSpec } from 'fastgeo/types';\n\nreturn { exported: typeof SolidSpec, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-specialquadrilateralspec",
+              "groupId": "fastgeo-types-options",
+              "name": "SpecialQuadrilateralSpec",
+              "title": "SpecialQuadrilateralSpec (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SpecialQuadrilateralSpec } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SpecialQuadrilateralSpec } from 'fastgeo/types';\n\nreturn { exported: typeof SpecialQuadrilateralSpec, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-svgrenderoptions",
@@ -2847,6 +4343,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { TableOptions } from 'fastgeo/types';\n\nreturn { exported: typeof TableOptions, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-vectorinput",
+              "groupId": "fastgeo-types-options",
+              "name": "VectorInput",
+              "title": "VectorInput (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-options, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { VectorInput } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { VectorInput } from 'fastgeo/types';\n\nreturn { exported: typeof VectorInput, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-viewportoptions",
@@ -2964,6 +4482,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { BigRat } from 'fastgeo/types';\n\nreturn { exported: typeof BigRat, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-bitangentbranch",
+              "groupId": "fastgeo-types-models-results",
+              "name": "BitangentBranch",
+              "title": "BitangentBranch (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { BitangentBranch } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { BitangentBranch } from 'fastgeo/types';\n\nreturn { exported: typeof BitangentBranch, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-bounds",
@@ -3164,6 +4704,50 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { CoreEntityKind } from 'fastgeo/types';\n\nreturn { exported: typeof CoreEntityKind, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-distanceextremaresult",
+              "groupId": "fastgeo-types-models-results",
+              "name": "DistanceExtremaResult",
+              "title": "DistanceExtremaResult (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { DistanceExtremaResult } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { DistanceExtremaResult } from 'fastgeo/types';\n\nreturn { exported: typeof DistanceExtremaResult, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-exprscopevalue",
+              "groupId": "fastgeo-types-models-results",
+              "name": "ExprScopeValue",
+              "title": "ExprScopeValue (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ExprScopeValue } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ExprScopeValue } from 'fastgeo/types';\n\nreturn { exported: typeof ExprScopeValue, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-geoentity",
               "groupId": "fastgeo-types-models-results",
               "name": "GeoEntity",
@@ -3252,6 +4836,50 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { Identifier } from 'fastgeo/types';\n\nreturn { exported: typeof Identifier, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-intersectiondomain",
+              "groupId": "fastgeo-types-models-results",
+              "name": "IntersectionDomain",
+              "title": "IntersectionDomain (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { IntersectionDomain } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { IntersectionDomain } from 'fastgeo/types';\n\nreturn { exported: typeof IntersectionDomain, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-intersectionselector",
+              "groupId": "fastgeo-types-models-results",
+              "name": "IntersectionSelector",
+              "title": "IntersectionSelector (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { IntersectionSelector } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { IntersectionSelector } from 'fastgeo/types';\n\nreturn { exported: typeof IntersectionSelector, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-legenditem",
               "groupId": "fastgeo-types-models-results",
               "name": "LegendItem",
@@ -3294,6 +4922,50 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { LineEntity } from 'fastgeo/types';\n\nreturn { exported: typeof LineEntity, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-lineplaneextremaobjective",
+              "groupId": "fastgeo-types-models-results",
+              "name": "LinePlaneExtremaObjective",
+              "title": "LinePlaneExtremaObjective (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { LinePlaneExtremaObjective } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { LinePlaneExtremaObjective } from 'fastgeo/types';\n\nreturn { exported: typeof LinePlaneExtremaObjective, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-lineplaneextremaresult",
+              "groupId": "fastgeo-types-models-results",
+              "name": "LinePlaneExtremaResult",
+              "title": "LinePlaneExtremaResult (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { LinePlaneExtremaResult } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { LinePlaneExtremaResult } from 'fastgeo/types';\n\nreturn { exported: typeof LinePlaneExtremaResult, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-lineprimitive",
@@ -3472,6 +5144,28 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { PolylinePrimitive } from 'fastgeo/types';\n\nreturn { exported: typeof PolylinePrimitive, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-quadrilateralmetrics",
+              "groupId": "fastgeo-types-models-results",
+              "name": "QuadrilateralMetrics",
+              "title": "QuadrilateralMetrics (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { QuadrilateralMetrics } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { QuadrilateralMetrics } from 'fastgeo/types';\n\nreturn { exported: typeof QuadrilateralMetrics, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-rectprimitive",
               "groupId": "fastgeo-types-models-results",
               "name": "RectPrimitive",
@@ -3492,6 +5186,50 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { RectPrimitive } from 'fastgeo/types';\n\nreturn { exported: typeof RectPrimitive, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-regularpolygonmetrics",
+              "groupId": "fastgeo-types-models-results",
+              "name": "RegularPolygonMetrics",
+              "title": "RegularPolygonMetrics (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RegularPolygonMetrics } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RegularPolygonMetrics } from 'fastgeo/types';\n\nreturn { exported: typeof RegularPolygonMetrics, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-righttrianglemetrics",
+              "groupId": "fastgeo-types-models-results",
+              "name": "RightTriangleMetrics",
+              "title": "RightTriangleMetrics (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { RightTriangleMetrics } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { RightTriangleMetrics } from 'fastgeo/types';\n\nreturn { exported: typeof RightTriangleMetrics, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-sectorentity",
@@ -3516,6 +5254,94 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { SectorEntity } from 'fastgeo/types';\n\nreturn { exported: typeof SectorEntity, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-sectorkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "SectorKind",
+              "title": "SectorKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SectorKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SectorKind } from 'fastgeo/types';\n\nreturn { exported: typeof SectorKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-similaritycenterkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "SimilarityCenterKind",
+              "title": "SimilarityCenterKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SimilarityCenterKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SimilarityCenterKind } from 'fastgeo/types';\n\nreturn { exported: typeof SimilarityCenterKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-solidkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "SolidKind",
+              "title": "SolidKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SolidKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SolidKind } from 'fastgeo/types';\n\nreturn { exported: typeof SolidKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-solidmetrics",
+              "groupId": "fastgeo-types-models-results",
+              "name": "SolidMetrics",
+              "title": "SolidMetrics (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SolidMetrics } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SolidMetrics } from 'fastgeo/types';\n\nreturn { exported: typeof SolidMetrics, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-specialcirclekind",
               "groupId": "fastgeo-types-models-results",
               "name": "SpecialCircleKind",
@@ -3536,6 +5362,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { SpecialCircleKind } from 'fastgeo/types';\n\nreturn { exported: typeof SpecialCircleKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-specialquadrilateralkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "SpecialQuadrilateralKind",
+              "title": "SpecialQuadrilateralKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { SpecialQuadrilateralKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { SpecialQuadrilateralKind } from 'fastgeo/types';\n\nreturn { exported: typeof SpecialQuadrilateralKind, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-sphereentity",
@@ -3580,6 +5428,28 @@ export const fastgeoLibrary: JsLibrary = {
                 "parameters": []
               },
               "exampleCode": "import { Table } from 'fastgeo/types';\n\nreturn { exported: typeof Table, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-tangentcircleproblemkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TangentCircleProblemKind",
+              "title": "TangentCircleProblemKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TangentCircleProblemKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TangentCircleProblemKind } from 'fastgeo/types';\n\nreturn { exported: typeof TangentCircleProblemKind, from: 'fastgeo/types' };"
             },
             {
               "id": "fastgeo-textprimitive",
@@ -3648,6 +5518,28 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { TickSet } from 'fastgeo/types';\n\nreturn { exported: typeof TickSet, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-touchpointcirclekind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TouchpointCircleKind",
+              "title": "TouchpointCircleKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TouchpointCircleKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TouchpointCircleKind } from 'fastgeo/types';\n\nreturn { exported: typeof TouchpointCircleKind, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-trianglecenterkind",
               "groupId": "fastgeo-types-models-results",
               "name": "TriangleCenterKind",
@@ -3692,6 +5584,116 @@ export const fastgeoLibrary: JsLibrary = {
               "exampleCode": "import { TriangleEntity } from 'fastgeo/types';\n\nreturn { exported: typeof TriangleEntity, from: 'fastgeo/types' };"
             },
             {
+              "id": "fastgeo-trianglelengthkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TriangleLengthKind",
+              "title": "TriangleLengthKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TriangleLengthKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TriangleLengthKind } from 'fastgeo/types';\n\nreturn { exported: typeof TriangleLengthKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-trianglesidekind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TriangleSideKind",
+              "title": "TriangleSideKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TriangleSideKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TriangleSideKind } from 'fastgeo/types';\n\nreturn { exported: typeof TriangleSideKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-trianglevertexkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TriangleVertexKind",
+              "title": "TriangleVertexKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TriangleVertexKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TriangleVertexKind } from 'fastgeo/types';\n\nreturn { exported: typeof TriangleVertexKind, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-trigratiosresult",
+              "groupId": "fastgeo-types-models-results",
+              "name": "TrigRatiosResult",
+              "title": "TrigRatiosResult (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { TrigRatiosResult } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { TrigRatiosResult } from 'fastgeo/types';\n\nreturn { exported: typeof TrigRatiosResult, from: 'fastgeo/types' };"
+            },
+            {
+              "id": "fastgeo-valueformatkind",
+              "groupId": "fastgeo-types-models-results",
+              "name": "ValueFormatKind",
+              "title": "ValueFormatKind (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-models-results, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { ValueFormatKind } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { ValueFormatKind } from 'fastgeo/types';\n\nreturn { exported: typeof ValueFormatKind, from: 'fastgeo/types' };"
+            },
+            {
               "id": "fastgeo-vectorentity",
               "groupId": "fastgeo-types-models-results",
               "name": "VectorEntity",
@@ -3720,6 +5722,28 @@ export const fastgeoLibrary: JsLibrary = {
           "name": "7c. Hợp đồng Đồ họa, SceneIR & Theme",
           "description": "Kiểu node SceneIR, driver/handle SVG & Canvas, tọa độ khung nhìn và cấu trúc Theme.",
           "items": [
+            {
+              "id": "fastgeo-angleunit",
+              "groupId": "fastgeo-types-graphics-theme",
+              "name": "AngleUnit",
+              "title": "AngleUnit (fastgeo/types)",
+              "kind": "type",
+              "subpath": "fastgeo/types",
+              "summary": "Biểu tượng type thuộc nhóm types-graphics-theme, export từ \"fastgeo/types\".",
+              "definition": "Thuộc hợp đồng công khai (fastgeo/types) của fastgeo v2.0.0.",
+              "modules": [
+                {
+                  "name": "fastgeo/types",
+                  "purpose": "Subpath export ./types"
+                }
+              ],
+              "relatedApis": [],
+              "syntax": {
+                "signature": "import { AngleUnit } from 'fastgeo/types';",
+                "parameters": []
+              },
+              "exampleCode": "import { AngleUnit } from 'fastgeo/types';\n\nreturn { exported: typeof AngleUnit, from: 'fastgeo/types' };"
+            },
             {
               "id": "fastgeo-canvas2dcontextlike",
               "groupId": "fastgeo-types-graphics-theme",
